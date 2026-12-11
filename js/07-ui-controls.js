@@ -1086,6 +1086,7 @@
         // hides the measure cluster and greys the satellite picker in 3D, and clearing an inline
         // display cannot override a class rule.
         document.documentElement.classList.toggle('pref-tracker-3d', e.target.value === '3d');
+        if (typeof syncSatTab3D === 'function') syncSatTab3D();
 
         if (e.target.value === '3d') {
             canvas.style.display = 'none'; threeDContainer.style.display = 'block';
@@ -1333,11 +1334,24 @@
     // the Satellite tab of the Overlays dropdown: opening it closes the TDR tab
     function openSatSection() {
         const body = document.getElementById('satExpandBody'), b = document.getElementById('satExpandBtn');
-        if (!body || !body.classList.contains('hidden')) return;
+        if (!body || !body.classList.contains('hidden') || (b && b.disabled)) return;
         if (typeof tdrFoldSection === 'function') tdrFoldSection();
         body.classList.remove('hidden');
         if (b) b.setAttribute('aria-expanded', 'true');
         renderSatPickerPanel();
+    }
+    // satellite imagery draws on the 2D map only, so in 3D the Satellite tab and its checkbox are
+    // disabled and greyed like an unavailable TDR tab, and an open Satellite tab closes
+    function syncSatTab3D() {
+        const is3D = document.documentElement.classList.contains('pref-tracker-3d');
+        const b = document.getElementById('satExpandBtn'), cb = document.getElementById('toggleSat');
+        if (b) {
+            if (!b.dataset.defaultTitle) b.dataset.defaultTitle = b.title;
+            b.disabled = is3D;
+            b.title = is3D ? 'Satellite imagery shows on the 2D map only, so switch to the 2D Map Tracker to use it.' : b.dataset.defaultTitle;
+        }
+        if (cb) cb.disabled = is3D;
+        if (is3D) closeSatSection();
     }
     function closeSatSection() {
         const body = document.getElementById('satExpandBody'), b = document.getElementById('satExpandBtn');
@@ -1391,6 +1405,7 @@
                 else { satCb.checked = false; openSatSection(); positionSatPicker(); }
             });
         }
+        syncSatTab3D();   // a page opened in 3D starts with the Satellite tab disabled
         // the Satellite tab opens the layer picker and closes the TDR tab
         const satExpandBtn = document.getElementById('satExpandBtn');
         if (satExpandBtn) satExpandBtn.addEventListener('click', (e) => {

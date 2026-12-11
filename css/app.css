@@ -196,6 +196,7 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
 .ov-tab-wrap + .ov-tab-wrap { border-left: 1px solid var(--border); }
 .ov-tab { flex: 1 1 auto; min-width: 0; padding: 11px 10px 10px 7px; background: transparent; border: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .ov-tab:hover:not(:disabled) { color: var(--text); }
+.ov-tab:disabled { opacity: 0.6; cursor: not-allowed; }
 .ov-tab[aria-expanded="true"] { color: var(--text); }
 #tdrPickerBtnLabel { white-space: nowrap; }
 #tdrPickerBtnLabel.ov-tab-status { font-size: 11px; letter-spacing: 0; }
@@ -289,7 +290,6 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
 html.pref-tracker-3d #measureCluster { display: none; }
 /* Satellite overlay is 2D only. The Overlays dropdown stays usable in 3D for storm track and TDR;
    only its satellite section greys out and stops taking clicks, so it reads as present-but-N/A. */
-html.pref-tracker-3d #ovSatSection, html.pref-tracker-3d #satExpandBody { opacity: 0.45; pointer-events: none; }
 #satStepCluster { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 40; }
 /* Fullscreen pins the map over the fixed bottom bar (z-2000). The centered skip cluster must
    clear the bar by position (child z-index can't beat it from the z-1500 panel), so it uses

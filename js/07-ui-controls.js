@@ -1179,6 +1179,10 @@
     // product list is currently open in the panel.
     let satPickerExpanded = null;
 
+    // the last satellite and product shown for this flight, for the Satellite tab's checkbox
+    var satLastPick = null;
+    function satForgetPick() { satLastPick = null; }
+
     // the header button is the umbrella "Overlays" trigger, so its label stays fixed; the accent
     // (sat-on) signals that a layer it controls is drawing: the satellite, or the radar (picked TDR
     // layers, js/07d-tdr.js).
@@ -1190,6 +1194,12 @@
         lbl.textContent = 'Overlays';
         const on = sat.value !== 'none' || (typeof tdrSelectedKm !== 'undefined' && tdrSelectedKm.size > 0);
         btn.classList.toggle('sat-on', on);
+        // the Satellite tab's checkbox shows whether imagery is picked, and the picked product is kept so
+        // checking the box again brings it back
+        const band = document.getElementById('satBandSelect');
+        const satOn = sat.value !== 'none' && !!(band && band.value);
+        if (satOn) satLastPick = { sat: sat.value, band: band.value };
+        const satCb = document.getElementById('toggleSat'); if (satCb) satCb.checked = satOn;
         // nothing on the map shows WHEN the satellite tile under the track was taken, and it is never
         // the playback moment: archive GOES is bucketed to the scan cadence, and a polar pass is one
         // overpass held across the whole flight. satImageTimeNote (js/02-satellite.js) puts that on
@@ -1370,6 +1380,17 @@
             const row = e.target.closest('.sat-pick-sat-row[data-sat]');
             if (row) { const v = row.getAttribute('data-sat'); satPickerExpanded = (satPickerExpanded === v) ? null : v; renderSatPickerPanel(); }
         });
+        // the Satellite tab's checkbox: unchecked hides the imagery; checked brings back the last product,
+        // or opens the Satellite tab to pick one when none has been shown yet
+        const satCb = document.getElementById('toggleSat');
+        if (satCb) {
+            satCb.closest('label').addEventListener('click', (e) => e.stopPropagation());
+            satCb.addEventListener('change', () => {
+                if (!satCb.checked) satPickerChooseOff();
+                else if (satLastPick) satPickerChooseProduct(satLastPick.sat, satLastPick.band);
+                else { satCb.checked = false; openSatSection(); positionSatPicker(); }
+            });
+        }
         // the Satellite tab opens the layer picker and closes the TDR tab
         const satExpandBtn = document.getElementById('satExpandBtn');
         if (satExpandBtn) satExpandBtn.addEventListener('click', (e) => {

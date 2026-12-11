@@ -175,16 +175,18 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
 .ov-check { flex: none; width: 15px; height: 15px; border: 1.5px solid color-mix(in oklab, var(--text-faint) 85%, transparent); border-radius: 3px; background: transparent; position: relative; transition: background 0.12s, border-color 0.12s; }
 .ov-native-check:checked ~ .ov-check { background: var(--accent); border-color: var(--accent); }
 .ov-native-check:checked ~ .ov-check::after { content: ''; position: absolute; left: 4.5px; top: 1px; width: 4px; height: 8px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-/* the TDR on/off row shows only while the TDR tab does */
-.sat-picker-panel:has(#tdrControlGroup[style*="none"]) #tdrMasterRow { display: none; }
-/* TDR and Satellite tabs: equal halves of one strip, the open one marked by a black bar along its top
-   and joined to the body below it. with no TDR for the mission, Satellite fills the strip alone. */
+/* TDR and Satellite tabs: equal halves of one strip, each a checkbox (show or hide the overlay) and a
+   name (open the tab). the open tab has a black bar along its top and joins the body below it. with no
+   TDR for the mission, Satellite fills the strip alone. */
 .ov-tabs { flex: none; display: flex; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--panel-strip); }
-.ov-tab-wrap { flex: 1 1 0; min-width: 0; display: flex; }
+.ov-tab-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: center; border-top: 2px solid transparent; margin-bottom: -1px; border-bottom: 1px solid transparent; transition: background 0.12s; }
+.ov-tab-wrap:has(.ov-tab[aria-expanded="true"]) { border-top-color: var(--accent); background: color-mix(in oklab, var(--panel) 97%, transparent); border-bottom-color: color-mix(in oklab, var(--panel) 97%, transparent); }
+.ov-tab-check { flex: none; display: flex; align-items: center; padding: 8px 2px 7px 10px; cursor: pointer; }
+.ov-tab-check:has(input:disabled) { cursor: not-allowed; opacity: 0.5; }
 .ov-tab-wrap + .ov-tab-wrap { border-left: 1px solid var(--border); }
-.ov-tab { flex: 1 1 auto; min-width: 0; padding: 8px 10px 7px; background: transparent; border: none; border-top: 2px solid transparent; margin-bottom: -1px; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.12s, color 0.12s; }
+.ov-tab { flex: 1 1 auto; min-width: 0; padding: 8px 10px 7px 7px; background: transparent; border: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .ov-tab:hover:not(:disabled) { color: var(--text); }
-.ov-tab[aria-expanded="true"] { color: var(--text); border-top-color: var(--accent); background: color-mix(in oklab, var(--panel) 97%, transparent); border-bottom: 1px solid color-mix(in oklab, var(--panel) 97%, transparent); }
+.ov-tab[aria-expanded="true"] { color: var(--text); }
 /* the body keeps one height whichever tab is open (--ov-body-h, set by positionSatPicker in
    js/07-ui-controls.js from the room under the button), and a tab longer than that scrolls inside it */
 .ov-tab-body { flex: none; height: var(--ov-body-h, 380px); overflow-y: auto; padding: 8px 8px 10px; }
@@ -208,8 +210,6 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
     50% { color: color-mix(in oklab, var(--text) 65%, transparent); }
 }
 #tdrPickerBtn:disabled { cursor: not-allowed; }
-.tdr-master { display: flex; align-items: center; cursor: pointer; }
-.tdr-master:has(input:disabled) { cursor: not-allowed; opacity: 0.5; }
 .sat-opacity-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .sat-opacity-label { font-size: 10px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
 .sat-opacity-row input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); height: 3px; cursor: pointer; }
@@ -401,7 +401,7 @@ video#radarVideo { width: 100%; height: 100%; display: block; object-fit: contai
 /* Idle placeholders (hidden wholesale once data loads, via style.display on the placeholder div) */
 .radar-blip { position: absolute; top: 34%; left: 62%; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blipPulse 3.4s ease-out infinite; }
 @keyframes blipPulse { 0%, 12% { opacity: 1; } 60%, 100% { opacity: 0.12; } }
-.media-idle-title { display: block; font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: var(--text-muted); }
+.media-idle-title { display: block; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--text-muted); }
 .media-idle-sub { display: block; font-size: 12px; font-weight: 400; color: var(--text-faint); margin-top: 6px; max-width: 380px; }
 
 /* The loading overlay reads in the interface font rather than the mono one. Its numbers count up
@@ -809,7 +809,7 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: none; }
    the MMR video */
 .load-section { display: grid; grid-template-columns: 120px minmax(0, 1fr); border-bottom: 1px solid var(--border); }
 .load-section > :nth-child(n+3) { border-top: 1px solid var(--border); }
-.lf-label { padding: 16px 12px 10px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.35; text-transform: uppercase; color: var(--text-muted); }
+.lf-label { padding: 16px 12px 10px 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; line-height: 1.35; text-transform: uppercase; color: var(--text-muted); }
 .lf-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 0; }
 .lf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .lf-body.lf-row { flex-direction: row; }

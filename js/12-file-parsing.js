@@ -250,6 +250,7 @@
         const bandSelReset = document.getElementById('satBandSelect'); if (bandSelReset) bandSelReset.value = '';
         const satSelReset = document.getElementById('satelliteSelect');
         if (satSelReset) { satSelReset.value = 'none'; satSelReset.dispatchEvent(new Event('change')); }   // the picker, legend, and day stepper follow
+        if (typeof satForgetPick === 'function') satForgetPick();   // the new flight's date may not have the last product
         satLoadedInfo = null; satImageBox = null;
         if (typeof refreshSatImageTimeNote === 'function') refreshSatImageTimeNote();
         satTileOpacity = 1;

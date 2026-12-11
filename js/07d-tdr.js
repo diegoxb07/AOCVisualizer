@@ -154,11 +154,13 @@
         if (pb0) {
             if (!pb0.dataset.defaultTitle) pb0.dataset.defaultTitle = pb0.title;
             pb0.disabled = true; pb0.title = 'Checking the archive for Tail Doppler Radar...';
+            tdrSyncMaster();
         }
         const tdrProbeResolve = hasTdr => {
             if (grp0) grp0.classList.remove('tdr-probing');
             const pb = document.getElementById('tdrPickerBtn');
             if (pb) { pb.disabled = false; pb.title = pb.dataset.defaultTitle; }
+            tdrSyncMaster();
             if (!hasTdr) {
                 // No TDR for this mission: the button greys out instead of vanishing, so the
                 // control reads as answered rather than missing.
@@ -169,7 +171,7 @@
                     pb.disabled = true; pb.classList.add('opacity-60');
                     pb.title = 'This mission has no Tail Doppler Radar data.';
                 }
-                const pl = document.getElementById('tdrPickerBtnLabel'); if (pl) pl.textContent = 'TDR Unavailable';
+                tdrSetLabel('TDR Unavailable'); tdrSyncMaster();
             }
         };
         const gen = tdrGeneration;
@@ -190,7 +192,7 @@
                         pb.disabled = true; pb.classList.add('opacity-60');
                         pb.title = 'This mission only has real-time (level 1b) radar, and the overlay uses only quality-controlled level 2 data.';
                     }
-                    const pl = document.getElementById('tdrPickerBtnLabel'); if (pl) pl.textContent = 'TDR Unavailable';
+                    tdrSetLabel('TDR Unavailable'); tdrSyncMaster();
                     return;
                 }
                 // Distinct analysis times from the level-2 xy files (the product this overlay
@@ -999,7 +1001,15 @@
         tdrSessionPick = (!tdrSelectedKm.size || all) ? null : new Set(tdrSelectedKm);
     }
 
-    // the TDR checkbox shows whether any layer draws, and greys out while the radar cannot load
+    // the TDR tab's name; a status (loading, unavailable, failed) takes a smaller size to fit on one line
+    function tdrSetLabel(text) {
+        const lbl = document.getElementById('tdrPickerBtnLabel'); if (!lbl) return;
+        lbl.textContent = text;
+        lbl.classList.toggle('ov-tab-status', text !== 'TDR');
+    }
+
+    // the TDR checkbox shows whether any layer draws, and greys out and stops responding to clicks
+    // whenever the TDR tab cannot be used (checking the archive, unavailable, or failed to load)
     function tdrSyncMaster() {
         const cb = document.getElementById('toggleTdr'); if (!cb) return;
         cb.checked = tdrSelectedKm.size > 0;
@@ -1023,7 +1033,7 @@
         const pending = tdrAnalyses.some(x => x.state === 'idle' || x.state === 'loading');
         const allFailed = tdrAnalyses.length > 0 && tdrAnalyses.every(x => x.state === 'error');
         const loading = !anyReady && pending && (tdrFetchActive || tdrAnyFetched);
-        lbl.textContent = loading ? 'TDR Loading...' : (allFailed ? 'TDR Failed to Load' : 'TDR');
+        tdrSetLabel(loading ? 'TDR Loading...' : (allFailed ? 'TDR Failed to Load' : 'TDR'));
         if (btn) {
             btn.classList.toggle('opacity-60', loading || allFailed);
             if (allFailed && !btn.dataset.tdrFailed) {

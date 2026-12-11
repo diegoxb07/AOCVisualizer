@@ -27,6 +27,7 @@ const PRECACHE = [
 
     // the vendored interface typeface (Nunito Sans, SIL OFL), so the page keeps its type offline.
     'lib/fonts/nunito-sans/nunito-sans-latin.woff2',
+    'lib/fonts/public-sans/public-sans-latin.woff2',
 
     // The vendored OCR engine (worker, wasm cores, eng language data) fetched lazily by
     // js/06-ocr.js when an MMR video arrives; Auto-Sync stays available offline.

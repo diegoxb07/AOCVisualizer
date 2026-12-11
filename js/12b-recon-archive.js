@@ -603,7 +603,21 @@
     (function wireDownloadStop() {
         const b = document.getElementById('loadingDlUpload');
         if (b) b.addEventListener('click', stopReconDownloadForUpload);
+        // the archive link opens in its own tab (its default action) and stops this download, so the
+        // upload box is free once the file is downloaded
+        const a = document.getElementById('loadingDlLink');
+        if (a) a.addEventListener('click', () => {
+            if (reconDownloadAbort) reconDownloadAbort.abort();
+            hideLoadingOverlay();
+        });
     })();
+    // the mission's folder in the SEB archive: the folder of its source NetCDF, or else built from the
+    // mission id (its first four digits are the year)
+    function reconMissionFolderUrl(mission) {
+        if (mission && mission.source_url && /\/MET\//.test(mission.source_url)) return mission.source_url.replace(/[^/]*$/, '');
+        const id = mission && mission.mission_id;
+        return /^\d{8}/.test(id || '') ? `https://seb.omao.noaa.gov/pub/acdata/${id.slice(0, 4)}/MET/${id}/` : 'https://seb.omao.noaa.gov/pub/acdata/';
+    }
 
     async function loadReconMission(missionId) {
         showLoadingOverlay();   // resets the spinner (no stale checkmark), subtext, and any leftover progress bar
@@ -641,6 +655,7 @@
             if (subtext) subtext.textContent = `Downloading flight data for ${mission.mission_id}...`;
             if (progWrap) progWrap.classList.remove('hidden');
             if (dlNote) dlNote.classList.remove('hidden');   // the upload-it-yourself note shows only during the download
+            const dlLink = document.getElementById('loadingDlLink'); if (dlLink) dlLink.href = reconMissionFolderUrl(mission);
             const dlStart = performance.now();
             const dlAbort = new AbortController(); reconDownloadAbort = dlAbort;
             const buf = await fetchArrayBufferWithProgress(
@@ -672,7 +687,7 @@
             if (e && e.name === 'AbortError') {
                 flightMetaData = prevMeta;
                 if (typeof updateMissionHeader === 'function') updateMissionHeader();
-                setReconStatus(`Stopped downloading ${missionId}, so you can upload the file yourself.`);
+                setReconStatus(`Stopped downloading ${missionId}, so you can upload the file yourself once you have it.`);
                 hideLoadingOverlay();
                 syncReconLoadButtonState();
                 return;

@@ -34,7 +34,7 @@
          with no internet; only the recon-archive/satellite APIs need one.
          css/tailwind.css is COMPILED, not hand-written, regenerate after changing Tailwind
          classes in index.html or js/*.js:  npx tailwindcss@3 -i tailwind.input.css -o css/tailwind.css --minify -->
-    <link rel="stylesheet" href="css/tailwind.css?v=20261116i">
+    <link rel="stylesheet" href="css/tailwind.css?v=20261210a">
     <script src="lib/chart.umd.min.js"></script>
     <script src="lib/chartjs-plugin-zoom.min.js"></script>
     <script src="lib/three.min.js"></script>
@@ -44,7 +44,7 @@
 
     <!-- the interface font starts loading with the page, so text draws in it from the first frame -->
     <link rel="preload" href="lib/fonts/nunito-sans/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/app.css?v=20261116i">
+    <link rel="stylesheet" href="css/app.css?v=20261210a">
 </head>
 <body class="font-sans antialiased">
 
@@ -59,6 +59,10 @@
             <span id="loadingProgressPct">0%</span>
             <span id="loadingProgressSpeed"></span>
         </div>
+        <!-- shown only while an archive download runs (loadReconMission): a picture of the upload box (not clickable) so
+             people know which control to use for a file they download themselves -->
+        <p id="loadingDlNote" class="loading-dl-note hidden">Note: it may be faster to download the file yourself and upload it manually with
+            <span class="loading-dl-mock bg-panel-strip border border-dashed border-hairline-strong rounded" aria-hidden="true"><span class="text-muted">or upload:</span> <span class="text-muted font-medium">Choose File</span></span></p>
     </div>
 </div>
 
@@ -819,7 +823,7 @@
                 <li><b>Uploading a file (works offline):</b> drop a <b>.nc</b> file (for example <kbd>20221028H1_A.nc</kbd>) on the <b>or upload:</b> box. When the API is down, you'll see an "API Offline" banner over the archive controls with the upload box right next to it, labeled <b>Upload:</b>, and <b>Batch Load Flight Data</b> and <b>Pre-Cache Satellite Imagery</b> are greyed out in the menu bar. The app checks the API every 60 seconds and turns the archive back on as soon as the API responds.</li>
                 <li><b>Batch Load Flight Data</b> lets you download several missions at once in the background, and they're saved on this device so you can open any of them instantly from <b>Previously Loaded Missions</b>, even after reloading the page.</li>
                 <li><b>Metrics Across Flights</b> finds which of your loaded flights recorded the highest or lowest value of a metric and draws a graph comparing them, and you can use it offline too.</li>
-                <li>When you open a different flight, the MMR video is unloaded and the overlays go back to their defaults: satellite off at 100% opacity, TDR layers cleared, both sections folded, and Storm Track on.</li>
+                <li>When you open a different flight, the MMR video is unloaded and the overlays go back to their defaults: satellite off at 100% opacity, TDR layers cleared, both tabs closed, and Storm Track on.</li>
             </ul>
 
             <h3 id="hs-playback">2. Playback and time window</h3>
@@ -837,9 +841,9 @@
                 <li><b>2D:</b> a flat map with coastlines, US states, satellite imagery, and wind barbs. Scroll to zoom and drag to pan, and if you pan away from the aircraft, click <b>Recenter on Aircraft</b> in the map header to bring it back into view.</li>
                 <li><b>3D:</b> a 3D view with terrain colored like the 2D map, hill shading when you look from a low angle, the ocean shaded by depth, city names on the ground, and an aircraft model flying the track at GPS or pressure altitude. Use the mouse to orbit around and zoom.</li>
                 <li>In <b>Settings</b> in the bottom bar, you can change the <b>Track Color Type</b> (wind speed or warming/cooling) and the <b>Wind Barb Preset</b> (wind speed, or hurricane wind field, which colors winds by Saffir-Simpson category and draws anything under 64 kt in black), pick the <b>3D Altitude Track</b>, and turn <b>Cockpit PFD</b>, <b>Metric HUD</b>, <b>Pitch HUD (3D)</b>, <b>S.I Units</b>, <b>Simple Icon (2D)</b>, and <b>Real Scale (3D)</b> on or off, with both HUDs on to start.</li>
-                <li><b>TDR:</b> open <b>Overlays</b> in the map header and click <b>TDR</b> to see the Tail Doppler Radar on the tracker, in 2D or 3D, while the MMR video keeps playing. The app uses only quality-controlled (level 2) radar, so if a mission doesn't have any, you'll see the button greyed out as "TDR Unavailable".</li>
-                <li><b>TDR layers:</b> every layer is selected for you when the radar first loads. If you narrow it down to a few layers, the app remembers them while the page is open, even when you fold the section, switch between 2D and 3D, or load another flight. If you end up with no layer selected, unfolding the TDR section brings every layer back, so you never open the radar to an empty view. To turn the radar off, uncheck the box next to <b>TDR</b>, and it stays off when you fold the section or switch between 2D and 3D until you check it again or click a layer. A selected layer shows a filled check box and a solid bar, and an unselected one shows an empty box and a hollow bar. In 3D the edges of each layer are drawn as solid walls, so the stack looks like a solid model of the storm with the layers showing through the top. Click layers to show them alone or together, or use <b>All</b> or <b>None</b>, where <b>None</b> turns the radar off. Each layer is named by the pressure its height would have in a <i>standard</i> atmosphere, so think of the mb value as a label for the height, because the real pressure levels inside a storm are at different heights.</li>
-                <li><b>TDR Legs:</b> each button is one radar leg, labeled with its number and time window. Click one to see just that leg as it looks at the end of the leg (click it again to go back to all legs), or click <b>Jump to Eye</b> beside it to go to the moment the aircraft came closest to the storm center on that leg. As you play through a leg, the radar fills in around the aircraft, and in 3D the white beam marks where the aircraft is. The first time every leg finishes downloading, the playhead jumps to the end of the last leg so you can see all the radar at once, and the MMR video and satellite imagery jump with it. If none of the legs load, the TDR section folds up and reads <b>TDR Failed to Load</b>, and you can load the flight again to retry. In 3D, the view stays zoomed out over the radar while it shows, with <b>Real Scale (3D)</b> turned off and zooming in limited to partway, and <b>Recenter on TDR</b> in the map header takes you back to the full view.</li>
+                <li><b>TDR:</b> open <b>Overlays</b> in the map header and click the <b>TDR</b> tab to see the Tail Doppler Radar on the tracker, in 2D or 3D, while the MMR video keeps playing. The app uses only quality-controlled (level 2) radar, so if a mission doesn't have any, you'll see the button greyed out as "TDR Unavailable".</li>
+                <li><b>TDR layers:</b> every layer is selected for you when the radar first loads. If you narrow it down to a few layers, the app remembers them while the page is open, even when you switch tabs, switch between 2D and 3D, or load another flight. If you end up with no layer selected, opening the TDR tab brings every layer back, so you never open the radar to an empty view. To turn the radar off, uncheck the <b>TDR</b> box above the tabs, and it stays off when you switch tabs or switch between 2D and 3D until you check it again or click a layer. A selected layer shows a filled check box and a solid bar, and an unselected one shows an empty box and a hollow bar. In 3D the edges of each layer are drawn as solid walls, so the stack looks like a solid model of the storm with the layers showing through the top. Click layers to show them alone or together, or use <b>All</b> or <b>None</b>, where <b>None</b> turns the radar off. Each layer is named by the pressure its height would have in a <i>standard</i> atmosphere, so think of the mb value as a label for the height, because the real pressure levels inside a storm are at different heights.</li>
+                <li><b>TDR Legs:</b> each button is one radar leg, labeled with its number and time window. Click one to see just that leg as it looks at the end of the leg (click it again to go back to all legs), or click <b>Jump to Eye</b> beside it to go to the moment the aircraft came closest to the storm center on that leg. As you play through a leg, the radar fills in around the aircraft, and in 3D the white beam marks where the aircraft is. The first time every leg finishes downloading, the playhead jumps to the end of the last leg so you can see all the radar at once, and the MMR video and satellite imagery jump with it. If none of the legs load, the TDR tab closes and reads <b>TDR Failed to Load</b>, and you can load the flight again to retry. In 3D, the view stays zoomed out over the radar while it shows, with <b>Real Scale (3D)</b> turned off and zooming in limited to partway, and <b>Recenter on TDR</b> in the map header takes you back to the full view.</li>
                 <li><b>TDR on the 2D map:</b> drag the <b>TDR opacity</b> slider to see satellite imagery through the radar. For a vertical slice through the radar, click <b>Draw a Cross-Section</b> and then click two points inside the radar, and the cross-section opens with compass directions at each end; click <b>Cancel Cross-Section</b> or press Esc if you change your mind.</li>
                 <li><b>Measuring and marking:</b> click <b>Measure</b> in the map header to draw a polygon, circle, or rectangle and get its distance and area. Click <b>Mark Point</b> in the bottom bar to drop a marker, then click that marker on the map to open its <b>Point Report</b>, which you can download.</li>
             </ul>
@@ -852,7 +856,7 @@
             </ul>
 
             <h3 id="hs-sat">5. Satellite overlays</h3>
-            <p>Open <b>Overlays</b> in the map header and pick a satellite to see its products listed under it. The choices you get depend on the flight's date and location.</p>
+            <p>Open <b>Overlays</b> in the map header, click the <b>Satellite</b> tab, and pick a satellite to see its products listed under it. The choices you get depend on the flight's date and location.</p>
             <ul>
                 <li><b>MODIS / VIIRS (polar, NASA GIBS):</b> you can use these for any date back to each mission's start. Use the day-stepper to move between days, and the app looks up the overpass times for you.</li>
                 <li><b>GOES-East / GOES-West (archive, needs the API):</b> this imagery is made on the server from the GOES archive for the flight's date, in 10-minute steps, and the list of bands comes from the API. Any product the API can't provide right now is greyed out as <b>unavailable</b> while the rest still work, and if the flight is outside a GOES satellite's view, that satellite is greyed out entirely.</li>
@@ -897,33 +901,36 @@
      positionSatPicker() anchors it under #satPickerBtn. -->
 <div id="satPickerPanel" class="hidden sat-picker-panel">
     <div class="sat-picker-head" id="satPickerHead" title="Close the Overlays dropdown">Overlays</div>
-    <!-- On/off overlay toggles, styled as matching checkboxes. Each row stays hidden until it applies
-         to the loaded mission (a best-track is loaded), driven by its existing JS. Storm Track is a
-         real checkbox behind the custom box. -->
+    <!-- On/off overlay toggles, styled as matching checkboxes. Storm Track shows once a best-track is
+         loaded, and the TDR box shows with the TDR tab. -->
     <div class="ov-toggle-group">
         <label id="stormTrackToggleLabel" style="display:none;" class="ov-row">
             <input type="checkbox" id="toggleStormTrack" class="ov-native-check" checked>
             <span class="ov-check" aria-hidden="true"></span>
             <span class="ov-row-name">Storm Track</span>
         </label>
+        <!-- turns the whole radar on or off; it stays off through tab and 2D/3D switches until checked again -->
+        <label id="tdrMasterRow" class="ov-row tdr-master" title="Show or hide the TDR radar">
+            <input type="checkbox" id="toggleTdr" class="ov-native-check">
+            <span class="ov-check" aria-hidden="true"></span>
+            <span class="ov-row-name">TDR</span>
+        </label>
     </div>
-    <!-- the TDR and Satellite sections side by side, one column each, so both read at once -->
-    <div class="ov-columns">
-    <!-- TDR section (js/07d-tdr.js): shown once the archive reports radar for the mission, folded until
-         its button is clicked. Picking layers draws the radar on the tracker, 2D or 3D, alongside the
-         MMR video; None turns it off. While the archive is checked, the TDR label pulses gray. -->
-    <div id="tdrControlGroup" style="display:none;">
-        <div class="ov-row ov-sat-row">
-            <!-- turns the whole radar on or off; it stays off through folds and 2D/3D switches until checked again -->
-            <label class="tdr-master" title="Show or hide the TDR radar">
-                <input type="checkbox" id="toggleTdr" class="ov-native-check">
-                <span class="ov-check" aria-hidden="true"></span>
-            </label>
-            <button id="tdrPickerBtn" type="button" class="ov-sat-expand" aria-expanded="false" title="Show Tail Doppler Radar layers and cross-sections">
-                <span id="tdrPickerBtnLabel" class="ov-row-name">TDR</span>
-                <span class="ov-caret" aria-hidden="true">&#9656;</span>
+    <!-- TDR and Satellite as two equal tabs over one body of fixed size. Opening a tab closes the other,
+         and the TDR tab starts the radar download (js/07d-tdr.js). The TDR tab shows once the archive
+         reports radar for the mission, with its label pulsing gray while the archive is checked. -->
+    <div class="ov-tabs" role="tablist">
+        <div id="tdrControlGroup" class="ov-tab-wrap" style="display:none;">
+            <button id="tdrPickerBtn" type="button" role="tab" class="ov-tab" aria-expanded="false" title="Show Tail Doppler Radar layers and cross-sections">
+                <span id="tdrPickerBtnLabel">TDR</span>
             </button>
         </div>
+        <div id="ovSatSection" class="ov-tab-wrap">
+            <button id="satExpandBtn" type="button" role="tab" class="ov-tab" aria-expanded="false" title="Choose a satellite and product">Satellite</button>
+        </div>
+    </div>
+    <div class="ov-tab-body">
+        <p class="ov-tab-empty">Pick TDR or Satellite above.</p>
         <div id="tdrExpandBody" class="hidden tdr-expand-body">
             <!-- 2D map only: fades the radar composite so satellite imagery reads through it. -->
             <div id="tdrOpacityRow" class="sat-opacity-row">
@@ -949,18 +956,8 @@
             <!-- 2D map only: starts the two-point section pick, and cancels it while it is armed. -->
             <button id="tdrSliceAgainBtn" type="button" class="tdr-slice-start">Draw a Cross-Section</button>
         </div>
-    </div>
-    <!-- satellite section: greyed in 3D (the tile overlay is a 2D-map feature); storm track above and
-         TDR beside it stay usable there. Satellite opacity is the first row of the picker. -->
-    <div id="ovSatSection">
-        <!-- The "Satellite" button unfolds the layer/product picker below, folded until clicked.
-             Clicking the active product again turns the satellite overlay off. -->
-        <div class="ov-row ov-sat-row">
-            <button id="satExpandBtn" type="button" class="ov-sat-expand" aria-expanded="false" title="Choose a satellite and product">
-                <span class="ov-row-name">Satellite</span>
-                <span id="satExpandCaret" class="ov-caret" aria-hidden="true">&#9656;</span>
-            </button>
-        </div>
+        <!-- satellite: greyed in 3D (the tile overlay is a 2D-map feature). Clicking the active product
+             again turns the satellite overlay off. -->
         <div id="satExpandBody" class="hidden">
             <div id="satOpacityRow" class="sat-opacity-row">
                 <span class="sat-opacity-label">Satellite opacity</span>
@@ -969,7 +966,6 @@
             </div>
             <div id="satPickerList" class="sat-picker-list"></div>
         </div>
-    </div>
     </div>
 </div>
 
@@ -1010,37 +1006,37 @@
      whole page. Classic scripts, one shared global scope, load order matters. -->
     <!-- ?v= cache-buster: bump this token after editing any css/js so browsers (and the Codespaces
          port-preview) fetch the new files instead of a stale cached copy. -->
-    <script src="js/00-var-catalog.js?v=20261116i"></script>
-    <script src="js/01-state.js?v=20261116i"></script>
-    <script src="js/02-satellite.js?v=20261116i"></script>
-    <script src="js/03-metrics.js?v=20261116i"></script>
-    <script src="js/04-geo-measure.js?v=20261116i"></script>
-    <script src="js/05-interpolation.js?v=20261116i"></script>
-    <script src="js/06-ocr.js?v=20261116i"></script>
-    <script src="js/07-ui-controls.js?v=20261116i"></script>
-    <script src="js/07b-plane-models.js?v=20261116i"></script>
-    <script src="js/07c-terrain.js?v=20261116i"></script>
-    <script src="js/07d-tdr.js?v=20261116i"></script>
-    <script src="js/08-ocr-lock-export.js?v=20261116i"></script>
-    <script src="js/09-interaction.js?v=20261116i"></script>
-    <script src="js/10-point-analysis.js?v=20261116i"></script>
-    <script src="js/11-layout.js?v=20261116i"></script>
-    <script src="js/11c-float-panels.js?v=20261116i"></script>
-    <script src="js/11b-parser-core.js?v=20261116i"></script>
-    <script src="js/12-file-parsing.js?v=20261116i"></script>
-    <script src="js/12b-recon-archive.js?v=20261116i"></script>
-    <script src="js/13-charts-master.js?v=20261116i"></script>
-    <script src="js/14-filters-sync.js?v=20261116i"></script>
-    <script src="js/15-map-render.js?v=20261116i"></script>
-    <script src="js/16-pfd-hud.js?v=20261116i"></script>
-    <script src="js/17-charts.js?v=20261116i"></script>
-    <script src="js/18-engine.js?v=20261116i"></script>
-    <script src="js/18b-flight-search.js?v=20261116i"></script>
-    <script src="js/19-bootstrap.js?v=20261116i"></script>
-    <script src="js/20-ui-polish.js?v=20261116i"></script>
-    <script src="js/22-avi-convert.js?v=20261116i"></script>
+    <script src="js/00-var-catalog.js?v=20261210a"></script>
+    <script src="js/01-state.js?v=20261210a"></script>
+    <script src="js/02-satellite.js?v=20261210a"></script>
+    <script src="js/03-metrics.js?v=20261210a"></script>
+    <script src="js/04-geo-measure.js?v=20261210a"></script>
+    <script src="js/05-interpolation.js?v=20261210a"></script>
+    <script src="js/06-ocr.js?v=20261210a"></script>
+    <script src="js/07-ui-controls.js?v=20261210a"></script>
+    <script src="js/07b-plane-models.js?v=20261210a"></script>
+    <script src="js/07c-terrain.js?v=20261210a"></script>
+    <script src="js/07d-tdr.js?v=20261210a"></script>
+    <script src="js/08-ocr-lock-export.js?v=20261210a"></script>
+    <script src="js/09-interaction.js?v=20261210a"></script>
+    <script src="js/10-point-analysis.js?v=20261210a"></script>
+    <script src="js/11-layout.js?v=20261210a"></script>
+    <script src="js/11c-float-panels.js?v=20261210a"></script>
+    <script src="js/11b-parser-core.js?v=20261210a"></script>
+    <script src="js/12-file-parsing.js?v=20261210a"></script>
+    <script src="js/12b-recon-archive.js?v=20261210a"></script>
+    <script src="js/13-charts-master.js?v=20261210a"></script>
+    <script src="js/14-filters-sync.js?v=20261210a"></script>
+    <script src="js/15-map-render.js?v=20261210a"></script>
+    <script src="js/16-pfd-hud.js?v=20261210a"></script>
+    <script src="js/17-charts.js?v=20261210a"></script>
+    <script src="js/18-engine.js?v=20261210a"></script>
+    <script src="js/18b-flight-search.js?v=20261210a"></script>
+    <script src="js/19-bootstrap.js?v=20261210a"></script>
+    <script src="js/20-ui-polish.js?v=20261210a"></script>
+    <script src="js/22-avi-convert.js?v=20261210a"></script>
     <script src="lib/mp4-muxer.js"></script>
-    <script src="js/23-clip-render.js?v=20261116i"></script>
+    <script src="js/23-clip-render.js?v=20261210a"></script>
     <!-- Offline support: sw.js precaches the whole app (css/js/lib/fonts/data, OCR engine), so
          after one online visit the page loads and replays flights with no network
          (docs/CONNECTIVITY.md). Registered on 'load' so the first-visit precache download never

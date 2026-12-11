@@ -1297,10 +1297,10 @@
         const barH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bottom-bar-h')) || 0;
         const maxH = Math.max(160, Math.min(560, window.innerHeight - (r.bottom + 4) - barH - 8));
         panel.style.maxHeight = maxH + 'px';
-        // with only the TDR section unfolded, its column scrolls separately (css/app.css), within the
-        // height left under the head and toggle rows
-        const cols = panel.querySelector('.ov-columns');
-        if (cols) panel.style.setProperty('--ov-col-max', Math.max(80, Math.floor(maxH - (cols.getBoundingClientRect().top - panel.getBoundingClientRect().top))) + 'px');
+        // the tab body keeps one height whichever tab is open (css/app.css), up to 380px within the
+        // room left under the head, toggle rows, and tabs
+        const body = panel.querySelector('.ov-tab-body');
+        if (body) panel.style.setProperty('--ov-body-h', Math.max(120, Math.min(380, Math.floor(maxH - (body.getBoundingClientRect().top - panel.getBoundingClientRect().top) - 2))) + 'px');
     }
     function openSatPicker() {
         const panel = document.getElementById('satPickerPanel');
@@ -1311,10 +1311,28 @@
         if (sat && sat.value !== 'none') satPickerExpanded = sat.value;
         renderSatPickerPanel();
         panel.classList.remove('hidden');
-        // always reopen scrolled to the top, the panel and each column alike
-        panel.scrollTop = 0;
-        panel.querySelectorAll('.ov-columns > *').forEach(c => { c.scrollTop = 0; });
+        // with no tab open and no TDR tab to pick, open the Satellite tab rather than an empty body
+        const tdrTab = document.getElementById('tdrPickerBtn'), tdrGrp = document.getElementById('tdrControlGroup');
+        const satBody = document.getElementById('satExpandBody'), tdrBody = document.getElementById('tdrExpandBody');
+        const noTdr = !tdrGrp || tdrGrp.style.display === 'none' || (tdrTab && tdrTab.disabled);
+        if (satBody && satBody.classList.contains('hidden') && (!tdrBody || tdrBody.classList.contains('hidden')) && noTdr) openSatSection();
+        // always reopen scrolled to the top
+        const tabBody = panel.querySelector('.ov-tab-body'); if (tabBody) tabBody.scrollTop = 0;
         positionSatPicker();
+    }
+    // the Satellite tab of the Overlays dropdown: opening it closes the TDR tab
+    function openSatSection() {
+        const body = document.getElementById('satExpandBody'), b = document.getElementById('satExpandBtn');
+        if (!body || !body.classList.contains('hidden')) return;
+        if (typeof tdrFoldSection === 'function') tdrFoldSection();
+        body.classList.remove('hidden');
+        if (b) b.setAttribute('aria-expanded', 'true');
+        renderSatPickerPanel();
+    }
+    function closeSatSection() {
+        const body = document.getElementById('satExpandBody'), b = document.getElementById('satExpandBtn');
+        if (body) body.classList.add('hidden');
+        if (b) b.setAttribute('aria-expanded', 'false');
     }
     function closeSatPicker() { const p = document.getElementById('satPickerPanel'); if (p) p.classList.add('hidden'); }
 
@@ -1352,16 +1370,11 @@
             const row = e.target.closest('.sat-pick-sat-row[data-sat]');
             if (row) { const v = row.getAttribute('data-sat'); satPickerExpanded = (satPickerExpanded === v) ? null : v; renderSatPickerPanel(); }
         });
-        // The "Satellite" button folds and unfolds the layer picker below it.
+        // the Satellite tab opens the layer picker and closes the TDR tab
         const satExpandBtn = document.getElementById('satExpandBtn');
         if (satExpandBtn) satExpandBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const body = document.getElementById('satExpandBody');
-            if (!body) return;
-            const open = !body.classList.toggle('hidden');
-            satExpandBtn.setAttribute('aria-expanded', String(open));
-            if (open) renderSatPickerPanel();
-            positionSatPicker();   // the panel's width follows which sections are unfolded
+            openSatSection();
         });
         // clicking the dropdown's own OVERLAYS title row closes it, the same as the Overlays button
         const pickerHead = document.getElementById('satPickerHead');

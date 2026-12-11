@@ -127,8 +127,7 @@
         updateTdrPickerBtn();
     }
 
-    // folds the Overlays TDR section shut, for a mission whose radar is unavailable (its greyed
-    // button cannot be clicked to fold it).
+    // closes the Overlays TDR tab, when the Satellite tab opens or the radar is unavailable
     function tdrFoldSection() {
         tdrSectionOpen = false;
         const body = document.getElementById('tdrExpandBody'); if (body) body.classList.add('hidden');
@@ -1386,15 +1385,17 @@
     }
 
     (function wireTdrUi() {
-        // the TDR button folds and unfolds the section, like the Satellite button below it. an
-        // unfolded section starts fetching so its leg and layer rows can fill.
+        // the TDR tab opens the section and closes the Satellite tab. an open section starts fetching
+        // so its leg and layer rows can fill.
         const btn = document.getElementById('tdrPickerBtn');
         if (btn) btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const body = document.getElementById('tdrExpandBody');
-            if (!body) return;
-            tdrSectionOpen = !body.classList.toggle('hidden');
-            btn.setAttribute('aria-expanded', String(tdrSectionOpen));
+            if (!body || tdrSectionOpen) return;
+            if (typeof closeSatSection === 'function') closeSatSection();
+            body.classList.remove('hidden');
+            tdrSectionOpen = true;
+            btn.setAttribute('aria-expanded', 'true');
             // an unfold with no layer selected brings back your earlier pick, or every layer
             if (tdrSectionOpen && !tdrSelectedKm.size && !tdrUserOff) tdrApplyDefaultSelection();
             tdrUpdateSliceButtons();

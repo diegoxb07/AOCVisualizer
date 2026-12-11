@@ -622,10 +622,12 @@
         const progWrap = document.getElementById('loadingProgressWrap');
         const progPct = document.getElementById('loadingProgressPct');
         const progSpeed = document.getElementById('loadingProgressSpeed');
-        const hideProgress = () => { if (progWrap) progWrap.classList.add('hidden'); };
+        const dlNote = document.getElementById('loadingDlNote');
+        const hideProgress = () => { if (progWrap) progWrap.classList.add('hidden'); if (dlNote) dlNote.classList.add('hidden'); };
         try {
             if (subtext) subtext.textContent = `Downloading flight data for ${mission.mission_id}...`;
             if (progWrap) progWrap.classList.remove('hidden');
+            if (dlNote) dlNote.classList.remove('hidden');   // the upload-it-yourself note shows only during the download
             const dlStart = performance.now();
             const buf = await fetchArrayBufferWithProgress(
                 RECON_API_BASE + '/v1/recon/mission/' + encodeURIComponent(missionId) + '/download',

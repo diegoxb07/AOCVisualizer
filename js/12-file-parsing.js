@@ -17,6 +17,7 @@
         const st = document.getElementById('loadingOverlaySubtext'); if (st) st.textContent = 'Pulling variables...';
         // clear any stale download-progress state from a previous load (the leftover 100% bar / percent)
         const pw = document.getElementById('loadingProgressWrap'); if (pw) pw.classList.add('hidden');
+        const dn = document.getElementById('loadingDlNote'); if (dn) dn.classList.add('hidden');
         const pp = document.getElementById('loadingProgressPct'); if (pp) pp.textContent = '0%';
         parseShownPercent = 0;
         const ps = document.getElementById('loadingProgressSpeed'); if (ps) ps.textContent = '';

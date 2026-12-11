@@ -433,9 +433,10 @@ video#radarVideo { width: 100%; height: 100%; display: block; object-fit: contai
 /* the faster-to-upload note under the archive download progress; .upload-mock is a picture of the
    upload box, not clickable in the help guide, while the bubble's copy stops the download and opens
    the file picker */
-/* a speech bubble under the progress bar, its tail pointing up at it, lighter than the loading screen */
-:root { --loading-bubble: color-mix(in oklab, var(--panel) 45%, #ffffff); }
-.loading-dl-note { position: relative; margin: 18px 0 0; padding: 10px 14px 11px; font-size: 12px; line-height: 1.65; color: var(--text-muted); text-align: center; background: var(--loading-bubble); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16); }
+/* a small speech bubble under the progress bar, its tail pointing up at it, in a near-solid white
+   that stands apart from the loading screen */
+:root { --loading-bubble: color-mix(in oklab, var(--panel) 12%, #ffffff); }
+.loading-dl-note { position: relative; width: 228px; margin: 14px auto 0; padding: 6px 10px 7px; font-size: 10.5px; line-height: 1.5; color: var(--text-muted); text-align: center; background: var(--loading-bubble); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14); }
 .loading-dl-note::before, .loading-dl-note::after { content: ""; position: absolute; left: 50%; width: 0; height: 0; border: solid transparent; }
 .loading-dl-note::before { top: -9px; margin-left: -9px; border-width: 0 9px 9px; border-bottom-color: var(--border); }
 .loading-dl-note::after { top: -7.5px; margin-left: -8px; border-width: 0 8px 8px; border-bottom-color: var(--loading-bubble); }
@@ -443,8 +444,8 @@ video#radarVideo { width: 100%; height: 100%; display: block; object-fit: contai
 #loadingDlUpload { pointer-events: auto; cursor: pointer; font: inherit; font-size: 10px; transition: border-color 0.12s, background 0.12s; }
 #loadingDlUpload:hover { border-color: var(--accent); background: var(--elevated); }
 #loadingDlUpload:hover span { color: var(--accent); }
-.loading-dl-q { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 700; color: var(--text); }
-.upload-mock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; margin-left: 3px; font-size: 10px; vertical-align: 1px; white-space: nowrap; pointer-events: none; }
+.loading-dl-q { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 700; color: var(--text); }
+.upload-mock { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; margin-left: 3px; font-size: 10px; vertical-align: 1px; white-space: nowrap; pointer-events: none; }
 
 /* In-map overlays: HUD, PFD, pills, badges - flat hairline borders, no accent-tinted glow */
 /* the metric hud's corner and the pitch/roll box's spot, shared with fitAttitudeHud (js/11-layout.js).

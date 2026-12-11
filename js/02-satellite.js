@@ -304,6 +304,13 @@
         if (uploadApiOfflineToastWrapper) {
             uploadApiOfflineToastWrapper.classList.toggle('hidden', !apiDown);
         }
+        // the disabled search box's placeholder would show faintly beside the offline cover, so it is
+        // blank while the api is offline
+        const searchInput = document.getElementById('missionSearchInput');
+        if (searchInput) {
+            if (searchInput.dataset.defaultPlaceholder === undefined) searchInput.dataset.defaultPlaceholder = searchInput.placeholder;
+            searchInput.placeholder = apiDown ? '' : searchInput.dataset.defaultPlaceholder;
+        }
         // the batch load and pre-cache menu items follow the api state too (js/12b-recon-archive.js)
         if (typeof syncReconLoadButtonState === 'function') syncReconLoadButtonState();
         // while offline the upload is the only way in, so the zone drops the "or" and a hint to its right

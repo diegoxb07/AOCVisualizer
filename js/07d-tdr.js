@@ -149,7 +149,7 @@
         // while the probe runs the TDR row shows in the Overlays dropdown with its label pulsing gray
         // and the button disabled, instead of a button popping in from nowhere when the archive answers.
         const grp0 = document.getElementById('tdrControlGroup');
-        if (grp0) { grp0.style.display = 'block'; grp0.classList.add('tdr-probing'); }
+        if (grp0) { grp0.style.display = ''; grp0.classList.add('tdr-probing'); }
         const pb0 = document.getElementById('tdrPickerBtn');
         if (pb0) {
             if (!pb0.dataset.defaultTitle) pb0.dataset.defaultTitle = pb0.title;
@@ -185,7 +185,7 @@
                 if (!info.has_level2) {
                     tdrLevel2Missing = true;
                     tdrFoldSection();
-                    const grp2 = document.getElementById('tdrControlGroup'); if (grp2) grp2.style.display = 'block';
+                    const grp2 = document.getElementById('tdrControlGroup'); if (grp2) grp2.style.display = '';
                     const pb = document.getElementById('tdrPickerBtn');
                     if (pb) {
                         if (!pb.dataset.defaultTitle) pb.dataset.defaultTitle = pb.title;
@@ -233,7 +233,7 @@
                     if (tdrAnalyses[i].startSec <= tdrAnalyses[i - 1].stopSec) tdrAnalyses[i].startSec = tdrAnalyses[i - 1].stopSec + 60;
                 }
                 tdrMissionId = id;
-                const grp = document.getElementById('tdrControlGroup'); if (grp) grp.style.display = 'block';
+                const grp = document.getElementById('tdrControlGroup'); if (grp) grp.style.display = '';
                 // The flight may already be rendered and paused (shared links seek before this
                 // resolves); kick the overlay once so fetching does not wait for a playback tick.
                 updateTdr3D();

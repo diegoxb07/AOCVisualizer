@@ -191,14 +191,14 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
 .ov-tabs { flex: none; display: flex; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--panel-strip); }
 .ov-tab-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: center; border-top: 2px solid transparent; margin-bottom: -1px; border-bottom: 1px solid transparent; transition: background 0.12s; }
 .ov-tab-wrap:has(.ov-tab[aria-expanded="true"]) { border-top-color: var(--accent); background: color-mix(in oklab, var(--panel) 97%, transparent); border-bottom-color: color-mix(in oklab, var(--panel) 97%, transparent); }
-.ov-tab-check { flex: none; display: flex; align-items: center; padding: 8px 2px 7px 10px; cursor: pointer; }
+.ov-tab-check { flex: none; display: flex; align-items: center; padding: 11px 2px 10px 10px; cursor: pointer; }
 .ov-tab-check:has(input:disabled) { cursor: not-allowed; opacity: 0.5; }
 .ov-tab-wrap + .ov-tab-wrap { border-left: 1px solid var(--border); }
-.ov-tab { flex: 1 1 auto; min-width: 0; padding: 8px 10px 7px 7px; background: transparent; border: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.12s, color 0.12s; }
+.ov-tab { flex: 1 1 auto; min-width: 0; padding: 11px 10px 10px 7px; background: transparent; border: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .ov-tab:hover:not(:disabled) { color: var(--text); }
 .ov-tab[aria-expanded="true"] { color: var(--text); }
 #tdrPickerBtnLabel { white-space: nowrap; }
-#tdrPickerBtnLabel.ov-tab-status { font-size: 10px; letter-spacing: 0; }
+#tdrPickerBtnLabel.ov-tab-status { font-size: 11px; letter-spacing: 0; }
 .ov-tab-check:has(input:disabled) .ov-check { pointer-events: none; }
 /* the body keeps one height whichever tab is open (--ov-body-h, set by positionSatPicker in
    js/07-ui-controls.js from the room under the button), and a tab longer than that scrolls inside it */

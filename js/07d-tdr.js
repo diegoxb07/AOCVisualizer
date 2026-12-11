@@ -39,6 +39,7 @@
     let _tdr2DStamp = '';          // analysis + selection fingerprint; recomposite only when it changes
     let tdrSliceArm = 0;           // cross-section picking: 0 off, 1 first point pending, 2 second point pending
     let tdrSlicePtA = null;        // first picked endpoint { lat, lon }
+    let tdrOfflineMiss = false;    // the radar check could not reach the archive API (tdrRetryAfterApi)
     let tdrLevel2Missing = false;  // mission has TDR but no QC'd level 2: control shown disabled
 
     const TDR_FIELD = 'reflectivity';
@@ -104,7 +105,7 @@
         tdr2DOpacity = 0.85;
         const opSlReset = document.getElementById('tdr2dOpacitySlider'); if (opSlReset) opSlReset.value = 85;
         const opValReset = document.getElementById('tdr2dOpacityVal'); if (opValReset) opValReset.textContent = '85%';
-        tdrLevel2Missing = false; tdrLegPick = null; tdrEyeActive = false;
+        tdrLevel2Missing = false; tdrOfflineMiss = false; tdrLegPick = null; tdrEyeActive = false;
         tdrAnyFetched = false;
         tdrIntroDone = false; tdrAutoPicked = false; tdrSelectionIsAuto = false;
         tdrSyncMaster();
@@ -134,6 +135,14 @@
         const b = document.getElementById('tdrPickerBtn'); if (b) b.setAttribute('aria-expanded', 'false');
     }
 
+    // the radar check failed because the archive API could not be reached, so it runs again once the
+    // API is back (setReconApiHealth in js/02-satellite.js)
+    function tdrRetryAfterApi() {
+        if (!tdrOfflineMiss) return;
+        tdrOfflineMiss = false;
+        initTdrForFlight();
+    }
+
     // Probe the archive for TDR coverage of the loaded flight. Runs on every flight load with a
     // valid AOC mission id (archive, preloaded, and manual uploads all carry one via the filename
     // convention); a 404 just means no TDR for this mission and the toggle stays hidden.
@@ -156,7 +165,7 @@
             pb0.disabled = true; pb0.title = 'Checking the archive for Tail Doppler Radar...';
             tdrSyncMaster();
         }
-        const tdrProbeResolve = hasTdr => {
+        const tdrProbeResolve = (hasTdr, offline) => {
             if (grp0) grp0.classList.remove('tdr-probing');
             const pb = document.getElementById('tdrPickerBtn');
             if (pb) { pb.disabled = false; pb.title = pb.dataset.defaultTitle; }
@@ -169,9 +178,12 @@
                 if (pb) {
                     if (!pb.dataset.defaultTitle) pb.dataset.defaultTitle = pb.title;
                     pb.disabled = true; pb.classList.add('opacity-60');
-                    pb.title = 'This mission has no Tail Doppler Radar data.';
+                    pb.title = offline
+                        ? 'The archive API is offline, so the radar can\'t be checked right now. It\'s checked again as soon as the API is back.'
+                        : 'This mission has no Tail Doppler Radar data.';
                 }
                 tdrSetLabel('TDR Unavailable'); tdrSyncMaster();
+                tdrOfflineMiss = !!offline;
             }
         };
         const gen = tdrGeneration;
@@ -238,7 +250,8 @@
                 // resolves); kick the overlay once so fetching does not wait for a playback tick.
                 updateTdr3D();
             })
-            .catch(() => { if (gen === tdrGeneration) tdrProbeResolve(false); });
+            // a 404 means the mission has no radar; any other failure means the archive could not be reached
+            .catch(e => { if (gen === tdrGeneration) tdrProbeResolve(false, !(e && /HTTP 404/.test(e.message))); });
     }
 
     // an analysis HHMM as an HH:MM clock, for the leg time labels

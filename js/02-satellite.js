@@ -362,6 +362,8 @@
         // Rebuild the satellite dropdowns only when the health state actually flips,
         // doing it on every 60s "still ok" poll wiped the picked product + loaded overlay.
         if (transition && typeof updateSatelliteOptions === 'function') updateSatelliteOptions();
+        // a radar check that failed while the API was offline runs again now that it answers
+        if (transition && healthy && typeof tdrRetryAfterApi === 'function') tdrRetryAfterApi();
     }
 
     function isReconApiAvailable() {

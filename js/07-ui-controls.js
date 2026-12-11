@@ -1234,11 +1234,18 @@
             }
             const expanded = satPickerExpanded === opt.value && !opt.disabled;
             const isActive = activeSat === opt.value;
+            // a disabled layer's reason (API offline, out of view) shows once, as its tag, so the name
+            // never gets cut short by a repeated reason
+            let satName = opt.textContent, satTag = 'unavailable';
+            if (opt.disabled) {
+                if (/ \(API Offline\)$/.test(satName)) { satName = satName.replace(/ \(API Offline\)$/, ''); satTag = 'API offline'; }
+                else if (/, out of view$/.test(satName)) { satName = satName.replace(/, out of view$/, ''); satTag = 'out of view'; }
+            }
             html += `<div class="sat-pick-sat${opt.disabled ? ' disabled' : ''}${isActive ? ' active' : ''}">`;
             html += `<button type="button" class="sat-pick-sat-row"${opt.disabled ? ' disabled' : ` data-sat="${opt.value}"`}>`
                  +  `<span class="sat-pick-caret">${opt.disabled ? '' : (expanded ? '▾' : '▸')}</span>`
-                 +  `<span class="sat-pick-name">${escapeHtml(opt.textContent)}</span>`
-                 +  (opt.disabled ? `<span class="sat-pick-tag">unavailable</span>` : ``)
+                 +  `<span class="sat-pick-name">${escapeHtml(satName)}</span>`
+                 +  (opt.disabled ? `<span class="sat-pick-tag">${satTag}</span>` : ``)
                  +  `</button>`;
             if (expanded && def && def.bands) {
                 // Daylight-dependent GOES products (reflective bands 1-6, sandwich) lock out

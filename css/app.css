@@ -207,8 +207,10 @@ button:not(.collapse-lip), select, input:not([type="range"]):not([type="file"]):
 .ov-tab-body::-webkit-scrollbar { width: 6px; }
 .ov-tab-body::-webkit-scrollbar-track { background: transparent; }
 .ov-tab-body::-webkit-scrollbar-thumb { border: none; border-radius: 3px; }
-.ov-tab-empty { margin: 0; padding: 24px 8px; text-align: center; font-size: 12px; color: var(--text-muted); }
-.ov-tab-body:has(#tdrExpandBody:not(.hidden)) .ov-tab-empty, .ov-tab-body:has(#satExpandBody:not(.hidden)) .ov-tab-empty { display: none; }
+/* with no tab open (none picked yet, or TDR unavailable while 3D disables Satellite) the panel ends at
+   the tab strip */
+.sat-picker-panel:not(:has(.ov-tab[aria-expanded="true"])) .ov-tab-body { display: none; }
+.sat-picker-panel:not(:has(.ov-tab[aria-expanded="true"])) .ov-tabs { border-bottom: none; }
 /* the loading ring centered over the skeleton layer rows while the first radar volume downloads */
 .tdr-layers-wrap { position: relative; }
 .tdr-layers-spin { display: none; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; }
@@ -428,9 +430,20 @@ video#radarVideo { width: 100%; height: 100%; display: block; object-fit: contai
 #loadingOverlay { background: color-mix(in oklab, var(--bg) 85%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 #loadingSpinner { width: 40px; height: 40px; margin-bottom: 14px; }
 .loading-title { font-size: 15px; }
-/* the faster-to-upload note under the archive download progress, with a picture of the upload box */
-.loading-dl-note { margin: 14px 0 0; font-size: 12px; line-height: 1.7; color: var(--text-muted); text-align: center; }
-.loading-dl-mock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; margin-left: 3px; font-size: 10px; vertical-align: 1px; white-space: nowrap; pointer-events: none; }
+/* the faster-to-upload note under the archive download progress; .upload-mock is a picture of the
+   upload box, not clickable in the help guide, while the bubble's copy stops the download and opens
+   the file picker */
+/* a speech bubble under the progress bar, its tail pointing up at it */
+.loading-dl-note { position: relative; margin: 18px 0 0; padding: 10px 14px 11px; font-size: 12px; line-height: 1.65; color: var(--text-muted); text-align: center; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+.loading-dl-note::before, .loading-dl-note::after { content: ""; position: absolute; left: 50%; width: 0; height: 0; border: solid transparent; }
+.loading-dl-note::before { top: -9px; margin-left: -9px; border-width: 0 9px 9px; border-bottom-color: var(--border); }
+.loading-dl-note::after { top: -7.5px; margin-left: -8px; border-width: 0 8px 8px; border-bottom-color: var(--panel); }
+.loading-dl-note.hidden { display: none; }
+#loadingDlUpload { pointer-events: auto; cursor: pointer; font: inherit; font-size: 10px; transition: border-color 0.12s, background 0.12s; }
+#loadingDlUpload:hover { border-color: var(--accent); background: var(--elevated); }
+#loadingDlUpload:hover span { color: var(--accent); }
+.loading-dl-q { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 700; color: var(--text); }
+.upload-mock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; margin-left: 3px; font-size: 10px; vertical-align: 1px; white-space: nowrap; pointer-events: none; }
 
 /* In-map overlays: HUD, PFD, pills, badges - flat hairline borders, no accent-tinted glow */
 /* the metric hud's corner and the pitch/roll box's spot, shared with fitAttitudeHud (js/11-layout.js).
@@ -866,10 +879,12 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: none; }
 
 /* skeleton placeholders while a flight loads (body.flight-loading, from setFlightLoading in
    js/12-file-parsing.js): each chart's plot area is hidden under a solid gray block whose shade pulses
-   until the flight is in; the map and video keep showing under the loading screen */
-body.flight-loading #mainContainer .bg-panel:has(> [id^="title-"]) > :not([id^="title-"]) { position: relative; }
+   until the flight is in; the map and video keep showing under the loading screen. each plot area is
+   its own stacking layer (isolation), so the block covers only that plot and stays under the menu
+   bar, the playback bar, dropdowns, and popovers */
+body.flight-loading #mainContainer .bg-panel:has(> [id^="title-"]) > :not([id^="title-"]) { position: relative; isolation: isolate; }
 body.flight-loading #mainContainer .bg-panel:has(> [id^="title-"]) > :not([id^="title-"])::after {
-    content: ""; position: absolute; inset: 0; z-index: 2700; pointer-events: none;
+    content: ""; position: absolute; inset: 0; z-index: 10; pointer-events: none;
     background-color: var(--panel-strip); border-radius: inherit; animation: skeletonPulse 1.3s ease-in-out infinite;
 }
 @keyframes skeletonPulse { 0%, 100% { background-color: var(--panel-strip); } 50% { background-color: var(--elevated); } }

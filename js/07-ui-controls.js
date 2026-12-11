@@ -1322,7 +1322,7 @@
         if (sat && sat.value !== 'none') satPickerExpanded = sat.value;
         renderSatPickerPanel();
         panel.classList.remove('hidden');
-        // with no tab open and no TDR tab to pick, open the Satellite tab rather than an empty body
+        // with no tab open and no TDR tab to pick, open the Satellite tab (still closed in 3D)
         const tdrTab = document.getElementById('tdrPickerBtn'), tdrGrp = document.getElementById('tdrControlGroup');
         const satBody = document.getElementById('satExpandBody'), tdrBody = document.getElementById('tdrExpandBody');
         const noTdr = !tdrGrp || tdrGrp.style.display === 'none' || (tdrTab && tdrTab.disabled);
@@ -1411,6 +1411,7 @@
         if (satExpandBtn) satExpandBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             openSatSection();
+            positionSatPicker();   // the body's height is measured once it shows
         });
         // clicking the dropdown's own OVERLAYS title row closes it, the same as the Overlays button
         const pickerHead = document.getElementById('satPickerHead');

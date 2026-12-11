@@ -574,9 +574,9 @@
 
     // Stream a URL's body, reporting real byte progress via onProgress(received, total). Falls back to
     // a plain (progress-less) arrayBuffer() read if the response has no body stream or no Content-Length.
-    async function fetchArrayBufferWithProgress(url, onProgress) {
+    async function fetchArrayBufferWithProgress(url, onProgress, signal) {
         // only ever called with recon-api mission-download urls, so attach the Bearer token too.
-        const resp = await fetch(url, { headers: reconAuthHeaders() });
+        const resp = await fetch(url, { headers: reconAuthHeaders(), signal });
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const total = parseInt(resp.headers.get('Content-Length') || '0', 10);
         if (!resp.body || !total) return await resp.arrayBuffer();
@@ -592,6 +592,18 @@
         chunks.forEach(c => { buf.set(c, offset); offset += c.length; });
         return buf.buffer;
     }
+
+    // the archive download in progress, stopped from the upload box in the loading screen's bubble
+    let reconDownloadAbort = null;
+    function stopReconDownloadForUpload() {
+        if (reconDownloadAbort) reconDownloadAbort.abort();
+        hideLoadingOverlay();
+        document.getElementById('fileInput').click();   // still inside the click, so the file picker opens
+    }
+    (function wireDownloadStop() {
+        const b = document.getElementById('loadingDlUpload');
+        if (b) b.addEventListener('click', stopReconDownloadForUpload);
+    })();
 
     async function loadReconMission(missionId) {
         showLoadingOverlay();   // resets the spinner (no stale checkmark), subtext, and any leftover progress bar
@@ -611,6 +623,7 @@
         }
 
         clearLoadedMedia();
+        const prevMeta = flightMetaData;
         flightMetaData = { id: `${mission.mission_id} (${mission.storm_name})`, date: mission.flight_date, aircraft: missionAircraftInfo(mission).aircraft || 'Unknown' };
 
         // Primary path: stream the mission's original full-resolution NetCDF through the API's
@@ -629,6 +642,7 @@
             if (progWrap) progWrap.classList.remove('hidden');
             if (dlNote) dlNote.classList.remove('hidden');   // the upload-it-yourself note shows only during the download
             const dlStart = performance.now();
+            const dlAbort = new AbortController(); reconDownloadAbort = dlAbort;
             const buf = await fetchArrayBufferWithProgress(
                 RECON_API_BASE + '/v1/recon/mission/' + encodeURIComponent(missionId) + '/download',
                 (received, total) => {
@@ -644,14 +658,25 @@
                     // keeps progressing underneath. The document title still updates while hidden, so
                     // mirror the percent there; updateMissionHeader() overwrites it once loading finishes.
                     document.title = `${pct}% ↓ ${mission.mission_id} · AOC Mission Visualizer`;
-                }
-            );
+                },
+                dlAbort.signal
+            ).finally(() => { if (reconDownloadAbort === dlAbort) reconDownloadAbort = null; });
             if (subtext) subtext.textContent = 'Parsing flight variables...';
             hideProgress();
             await parseEntireFile(buf);
             usedFullRes = true;
         } catch (e) {
             hideProgress();
+            // stopped from the bubble's upload box: the flight on screen stays as it was, and the file
+            // picker is already open
+            if (e && e.name === 'AbortError') {
+                flightMetaData = prevMeta;
+                if (typeof updateMissionHeader === 'function') updateMissionHeader();
+                setReconStatus(`Stopped downloading ${missionId}, so you can upload the file yourself.`);
+                hideLoadingOverlay();
+                syncReconLoadButtonState();
+                return;
+            }
             // Full resolution only: no decimated-preview fallback, so a loaded flight always carries
             // every recorded variable rather than the sparse ~7-field copy. A failed download/parse
             // reports and aborts instead of opening a preview.

@@ -66,13 +66,16 @@
         mapOffsetX = cssW / 2 - mapScale * getX(d.lon);
         mapOffsetY = cssH / 2 - mapScale * getY(d.lat);
     }
-    // Engage follow and zoom into the plane. Called on load and by the recenter button.
-    function engageFollowAircraft() {
+    // Engage follow and center on the plane. On load it also zooms in to the follow framing; the
+    // recenter button passes keepZoom so it only pans, at whatever zoom the user has set.
+    function engageFollowAircraft(keepZoom) {
         followAircraft2D = true;
         if (filteredData.length && deltaLon) {
             const d = filteredData[Math.max(0, Math.min(currentIdx, filteredData.length - 1))];
-            const spanDeg = FOLLOW_SPAN_KM / (111.32 * Math.max(0.2, Math.cos(d.lat * Math.PI / 180)));
-            mapScale = Math.min(400, Math.max(0.06, deltaLon / spanDeg));
+            if (!keepZoom) {
+                const spanDeg = FOLLOW_SPAN_KM / (111.32 * Math.max(0.2, Math.cos(d.lat * Math.PI / 180)));
+                mapScale = Math.min(400, Math.max(0.06, deltaLon / spanDeg));
+            }
             centerMapOnPlane2D(d);
         }
         bgNeedsUpdate = true;

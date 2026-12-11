@@ -274,7 +274,7 @@
             if (typeof tdrCamFixed !== 'undefined' && tdrCamFixed && typeof tdrRecenterView === 'function') tdrRecenterView();
             else if (typeof recenter3DOnPlane === 'function') recenter3DOnPlane();
         }
-        else engageFollowAircraft();
+        else engageFollowAircraft(true);   // pans back to the plane, keeping the zoom
     });
 
     canvas.addEventListener('mousedown', (e) => { 

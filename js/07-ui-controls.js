@@ -81,8 +81,9 @@
     // can never end up converted but still labelled metric. everything absent from this table is
     // already unit-free or reported in the same unit either way (knots, millibars, degrees).
     const IMPERIAL_UNITS = [
-        { keys: ['vtWnd', 'accZ'], convert: v => v * 2.23694, relabel: l => l.replace('(m/s)', '(mph)').replace('(m/s²)', '(mph/s)') },
-        { keys: ['gpsAlt', 'radAlt', 'pAlt', 'dValue'], convert: v => v * 3.28084, relabel: l => l.replace('(m)', '(ft)') },
+        { keys: ['vtWnd', 'acVs'], convert: v => v * 196.8504, relabel: l => l.replace('(m/s)', '(ft/min)') },
+        { keys: ['accZ'], convert: v => v / 0.3048, relabel: l => l.replace('(m/s²)', '(ft/s²)') },
+        { keys: ['gpsAlt', 'radAlt', 'pAlt', 'dValue'], convert: v => v / 0.3048, relabel: l => l.replace('(m)', '(ft)') },
         { keys: ['tempr', 'dewpt'], convert: v => (v * 9 / 5) + 32, relabel: l => l.replace('(°C)', '(°F)') },
     ];
 
@@ -1493,7 +1494,14 @@
     document.getElementById('toggleMetricHud').addEventListener('change', syncHudToggles);
     document.getElementById('togglePitchHud').addEventListener('change', syncHudToggles);
 
-    document.getElementById('toggleSI').addEventListener('change', () => { if (filteredData.length > 0) { buildChartLayout(); updateVisualComponents(currentIdx); } });
+    // the switch text names the units in use, so an unchecked switch reads imperial instead of leaving it implied
+    function syncUnitSwitchText() {
+        const si = document.getElementById('toggleSI').checked;
+        const mini = document.getElementById('miniToggleSI'); if (mini) mini.checked = si;
+        document.querySelectorAll('.unit-switch-text').forEach(el => { el.textContent = si ? 'S.I Units' : 'Imperial Units'; });
+    }
+    document.getElementById('toggleSI').addEventListener('change', () => { syncUnitSwitchText(); if (filteredData.length > 0) { buildChartLayout(); updateVisualComponents(currentIdx); } });
+    syncUnitSwitchText();
     document.getElementById('toggleGpsAlt').addEventListener('change', () => { if (filteredData.length > 0) { if (trackerModeSelect.value === '3d') build3DScene(); updateVisualComponents(currentIdx); } });
     
     videoSyncMode.addEventListener('change', (e) => {

@@ -31,7 +31,7 @@ flowchart TD
     SATGOES --> TDRQ
     SATPOLAR --> TDRQ
     TDRQ -- "Yes" --> TDRMODE["<b>TDR</b> (Overlays, map header)<br>radar on the tracker beside the MMR:<br>altitude layers, flight legs & two-point cross-sections"]
-    TDRQ -- "No, or it reads TDR Unavailable" --> PLAY["<b>Play</b>, scroll through timeline, change speed,<br><b>Settings</b>: toggle Cockpit PFD / S.I Units"]
+    TDRQ -- "No, or it reads TDR Unavailable" --> PLAY["<b>Play</b>, scroll through timeline, change speed,<br><b>Settings</b>: toggle Cockpit PFD / units"]
     TDRMODE --> PLAY
     PLAY --> EXPORT{"Need a deliverable?"}
     EXPORT -- "Briefing video" --> CLIP["Record Clip (.mp4)"]
@@ -163,7 +163,7 @@ The spinning cyclone marker shows roughly where the storm was at the current pla
 
 The eight charts (temperature, nav angles, flow angles, altitude, speeds, vertical speeds and accelerations, pressure, and thermodynamics) follow playback like everything else. Click ↺ to reset the zoom and ＋ to add or remove series, and scroll or drag to zoom and pan. The dashed **Create Graph** box under the charts lets you plot any variables in the file against each other.
 
-You'll find the display filters in the **Settings** menu at the right end of the bottom bar. **Cockpit PFD** opens a primary flight display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, a ground-track diamond, and OAT/GS/TAS/IAS readouts, where the VSI, GS, and slip/skid ball are calculated from the data (the appendix explains how). **S.I Units** switches the readouts to metric, since they're imperial by default, and **GPS→Press Alt** switches the PFD altitude tape from GPS to pressure altitude when the file has both. The **Metric HUD** box on the map shows the live readings, and the **Pitch HUD (3D)** box shows pitch, roll, heading, and track on the 3D map. Both are on to start, and you can turn either one off there.
+You'll find the display filters in the **Settings** menu at the right end of the bottom bar. **Cockpit PFD** opens a primary flight display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, a ground-track diamond, and OAT/GS/TAS/IAS readouts, where the GS and slip/skid ball are calculated from the data (the appendix explains how). The units switch starts on **S.I Units**, and when you flip it off it reads **Imperial Units**, so the label always names the units on screen. Your choice is saved for the next visit, and **GPS→Press Alt** switches the PFD altitude tape from GPS to pressure altitude when the file has both. The **Metric HUD** box on the map shows the live readings, and the **Pitch HUD (3D)** box shows pitch, roll, heading, and track on the 3D map. Both are on to start, and you can turn either one off there.
 
 **8Hz Smoothing** in the map header fills in the motion between the 1-second samples so playback looks more fluid. The small extra motion it adds is simulated, and it grows with the recorded vertical wind, so calm legs stay smooth and only bumpy air shakes the aircraft, while a file with no vertical wind gets a faint fixed amount so the aircraft always moves a little.
 
@@ -239,26 +239,38 @@ The flight data, MMR video, storm best-track, TDR, and archive GOES imagery all 
 
 ## Appendix: flight-level variables and sensors
 
-AOC flight-level files have hundreds of columns, and the visualizer reads only the quality-controlled subset it needs to plot: position, GPS/pressure/radar altitude, D-value, pressures, temperature and dew point, true and indicated airspeed, wind speed, direction and vertical wind, drift, heading, ground track, pitch and roll, angle of attack and sideslip, vertical acceleration, mixing ratio, and equivalent potential temperature. Those are the fields you see in the charts, PFD, HUDs, and Create Your Own Graph.
+AOC flight-level files have hundreds of columns, and the visualizer reads only the quality-controlled subset it needs to plot: position, GPS/pressure/radar altitude, D-value, pressures, temperature and dew point, true and indicated airspeed, wind speed, direction and vertical wind, drift, heading, ground track, pitch and roll, angle of attack and sideslip, vertical acceleration and load factor, aircraft vertical speed, mixing ratio, and equivalent potential temperature. Those are the fields you see in the charts, PFD, HUDs, and Create Your Own Graph.
 
 Most raw columns come from redundant sensors (`.1`, `.2`, `.3`, and so on), and after each flight a quality-assurance pass picks the best one as the reference and marks it with the `ref` suffix, for example `THDGref` or `LATref`. The app reads which sensor was chosen as the reference and shows that one.
 
 Column suffixes: `.d` derived, `.c` corrected, `.N` sensor index, `ref` chosen reference. The families include INE (inertial), GPS, air-data unit (ADDU), dropsonde (`DS_`), and the SFMR surface-wind radiometer.
 
-Values are stored in metric, and the readouts show imperial by default (feet, mph, °F), so check **S.I Units** if you want metric. Knots and nautical miles are always left as they are, and any variable missing from the file you loaded is greyed out.
+Values are stored in metric, and the readouts start in S.I. Turn the units switch off for imperial:
+
+| Value | S.I | Imperial |
+| --- | --- | --- |
+| Pressure, GPS, and radar altitude, D-value | m | ft (m ÷ 0.3048) |
+| Vertical wind, aircraft vertical speed | m/s | ft/min (m/s × 196.8504) |
+| Vertical acceleration | m/s² | ft/s² |
+| Temperature, dew point | °C | °F |
+| Load factor | g | g |
+
+Knots and nautical miles are always left as they are, and any variable missing from the file you loaded is greyed out.
 
 
 ## Appendix: how each value is computed
 
 Everything the app plots is either read from the file as loaded or worked out from it in standard ways, as described below.
 
-**Unit normalization.** Values are stored in metric. Where a source channel is in m/s, wind speed, true airspeed, and indicated airspeed are converted to knots (x 1.94384), and a radar altitude given in feet is converted to meters (x 0.3048). The S.I Units checkbox only changes what's displayed.
+**Unit normalization.** Values are stored in metric. Where a source channel is in m/s, wind speed, true airspeed, and indicated airspeed are converted to knots (x 1.94384), and a radar altitude given in feet is converted to meters (x 0.3048). The units switch only changes what's displayed.
 
 **Pressure altitude.** When a file is missing a recorded pressure altitude, the app works it out from static pressure `P` (mb) with the standard-atmosphere formula `alt_m = (1 - (P / 1013.25)^0.190284) x 44307.69`.
 
 **NetCDF timestamps.** A mission NetCDF has a `TimeInterval` global attribute with the file's start and stop time. When it's there, the loader rebuilds the time column from it by spreading that span evenly across the rows in place of reading a time for each sample, which assumes a perfectly even sample rate. Since that's an assumption and not a reading, the parse summary lists it with the derived values ("timestamps reconstructed by spreading the file's TimeInterval evenly over the rows"), and it takes priority over whatever format the decoded column came in.
 
-**Vertical speed (VSI).** The flight-level file has no vertical speed channel, so the PFD's VSI is the rate of change of altitude between consecutive cleaned samples, using pressure altitude first, then GPS, then radar altitude, and the first sample of a segment reads 0.
+**Load factor.** `g = 1 + ACCZref ÷ 9.80665` (falling back to `AccZI.1`). The channel has gravity removed, so level flight reads 0 m/s² and the 1 g is added back. `AccAZI` is left out because it's mis-scaled on the G-IV. It's in the Vertical Speeds chart, off to start, with its own g scale on the left so turning it on leaves the speed lines' scale alone.
+
+**Aircraft vertical speed (VSI).** On the P-3 this is the recorded `VelZI-GPS.1` or `VelZGPS.1` channel (m/s, positive up); `VelZI.1` is left out because it reads positive down. The G-IV has no vertical speed channel, so there it's the change in GPS altitude (`ALTref`) across a window of about 5 seconds, which keeps one noisy sample from spiking it. The PFD's VSI and the Vertical Speeds chart both use this value, in ft/min when imperial. Only a file with neither source falls back to the second-by-second change in pressure altitude. Load factor and vertical speed are always drawn from the 1 Hz samples, outside 8Hz smoothing.
 
 **Ground speed (GS).** The file has no ground speed either, so the PFD's GS is the great-circle distance between the samples on either side of the current one divided by the time between them. It's drawn in the muted color so you can tell it apart from the recorded OAT/TAS/IAS next to it.
 

@@ -61,10 +61,12 @@
         const iasVal = (availableMetrics.has('ias') && d.ias !== null) ? d.ias : null;
         const spd = iasVal !== null ? iasVal : (d.tas !== null ? d.tas : null);
         let rawAlt = useGps ? (mGpsAlt !== null ? mGpsAlt : (mPAlt !== null ? mPAlt : (mRadAlt !== null ? mRadAlt : null))) : (mPAlt !== null ? mPAlt : (mGpsAlt !== null ? mGpsAlt : (mRadAlt !== null ? mRadAlt : null)));
-        const alt = rawAlt !== null ? (isImperial ? rawAlt * 3.28084 : rawAlt) : null;
-        let rawVsi = d.computedVsi !== null ? d.computedVsi : 0; const vsi = isImperial ? rawVsi * 2.23694 : rawVsi; 
+        const alt = rawAlt !== null ? (isImperial ? rawAlt / 0.3048 : rawAlt) : null;
+        // the aircraft's vertical speed channel (or the smoothed GPS climb rate on the G-IV); the
+        // second by second pressure altitude difference is only a last resort, since it spikes in turbulence.
+        const rawVsi = d.acVs ?? d.computedVsi ?? 0; const vsi = isImperial ? rawVsi * 196.8504 : rawVsi;
         const hdg = d.th !== null ? d.th : (d.gTrack !== null ? d.gTrack : null);
-        const altUnit = isImperial ? 'FT' : 'M', vsiUnitChars = isImperial ? ['M','P','H'] : ['M','/','S'], altPxPerUnit = isImperial ? (h / 1600) : (h / 400), altStep = isImperial ? 100 : 20, altMajorStep = isImperial ? 500 : 100, vsiMax = isImperial ? 25 : 10; 
+        const altUnit = isImperial ? 'FT' : 'M', vsiUnitChars = isImperial ? ['F','P','M'] : ['M','/','S'], altPxPerUnit = isImperial ? (h / 1600) : (h / 400), altStep = isImperial ? 100 : 20, altMajorStep = isImperial ? 500 : 100, vsiMax = isImperial ? 2000 : 10; 
         const leftW = Math.max(32, Math.floor(w * 0.18)), rightW = Math.max(32, Math.floor(w * 0.18)), vsiW = Math.max(8, Math.floor(w * 0.05)), rightX = w - rightW - vsiW, vsiX = w - vsiW, botY = h - Math.max(26, Math.floor(h * 0.14));
         const fSize = w > 200 ? 12 : 9, fSizeLg = w > 200 ? 13 : 10, bugH = w > 200 ? 24 : 18;
         const pitchRatio = h / 50, spdPxPerKt = h / 80, hdgPxPerDeg = w / 71;
@@ -164,8 +166,8 @@
         ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.strokeRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.fillStyle = alt !== null ? '#fff' : '#888'; ctx.textAlign = 'center'; ctx.font = 'bold ' + fSizeLg + 'px monospace'; ctx.fillText(alt !== null ? alt.toFixed(0) : '---', rightX + rightW / 2 - 2, cy + 1);
 
         // Radar-altimeter readout under the altitude box when low (like the G1000's RA on approach)
-        if (availableMetrics.has('radAlt') && mRadAlt !== null && mRadAlt * 3.28084 < 2500) {
-            const raVal = isImperial ? mRadAlt * 3.28084 : mRadAlt;
+        if (availableMetrics.has('radAlt') && mRadAlt !== null && mRadAlt / 0.3048 < 2500) {
+            const raVal = isImperial ? mRadAlt / 0.3048 : mRadAlt;
             ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(rightX, cy + bugH / 2 + 3, rightW - 4, 14 * k);
             ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + Math.max(8, fSize - 2) + 'px monospace';
             ctx.fillText('RA ' + raVal.toFixed(0), rightX + (rightW - 4) / 2, cy + bugH / 2 + 3 + 7 * k);
@@ -270,14 +272,16 @@
         if (availableMetrics.has('driftAngle')) addExtra('DRIFT ANGLE', reading(d.driftAngle, 1, '°'));
         if (availableMetrics.has('alpha')) addExtra('ALPHA (AOA)', reading(d.alpha, 2, '°'));
         if (availableMetrics.has('beta')) addExtra('BETA (SLIP)', reading(d.beta, 2, '°'));
-        if (availableMetrics.has('accZ')) addExtra('VERT ACCEL', reading(d.accZ, 2, ' m/s²'));
+        if (availableMetrics.has('loadFactor')) addExtra('LOAD FACTOR', reading(d.loadFactor, 2, ' g'));
+        if (availableMetrics.has('acVs')) addExtra('VERT SPEED', formatReading(d.acVs, 'acVs', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min']));
+        if (availableMetrics.has('accZ')) addExtra('VERT ACCEL', formatReading(d.accZ, 'accZ', 2, isImperial, [' m/s²', ' ft/s²']));
         if (availableMetrics.has('radAlt')) addExtra('RADAR ALT', rAltDisp);
         if (availableMetrics.has('dValue')) addExtra('D-VALUE', dValueDisp);
         if (availableMetrics.has('tas')) addExtra('TRUE AIRSPD', reading(d.tas, 1, ' kt'));
         if (availableMetrics.has('ias')) addExtra('IND AIRSPD', reading(d.ias, 1, ' kt'));
         if (availableMetrics.has('th')) addExtra('TRUE HEADING', reading(d.th, 1, '°'));
         if (availableMetrics.has('gTrack')) addExtra('GROUND TRACK', reading(d.gTrack, 1, '°'));
-        if (availableMetrics.has('vtWnd')) addExtra('VERT WIND', formatReading(d.vtWnd, 'vtWnd', 1, isImperial, [' m/s', ' mph']));
+        if (availableMetrics.has('vtWnd')) addExtra('VERT WIND', formatReading(d.vtWnd, 'vtWnd', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min']));
         if (availableMetrics.has('mixRate')) addExtra('MIXING RATIO', reading(d.mixRate, 2, ' g/kg'));
         if (availableMetrics.has('thetaE')) addExtra('THETA E', reading(d.thetaE, 1, ' K'), true);
         if (availableMetrics.has('pressure')) addExtra('FL PRESS', reading(d.pressure, 1, ' mb'));

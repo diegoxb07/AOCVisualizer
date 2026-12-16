@@ -116,13 +116,14 @@
     function fmtVal(rawVal, key, isImp) {
         const v = getConvertedVal(rawVal, key, isImp);
         if (v == null || isNaN(v)) return DASH;
+        if (key === 'loadFactor') return v.toFixed(2);
         return Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1);
     }
     function fmtTime(row) { const t = row.time || '000000'; return `${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4)}Z`; }
     function fmtAlt(row, isImp) {
         const m = (row.gpsAlt != null && !isNaN(row.gpsAlt)) ? row.gpsAlt : row.pAlt;
         if (m == null || isNaN(m)) return DASH;
-        return isImp ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
+        return isImp ? `${Math.round(m / 0.3048).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
     }
     function fmtPos(row) {
         if (row.lat == null || row.lon == null || isNaN(row.lat) || isNaN(row.lon)) return DASH;

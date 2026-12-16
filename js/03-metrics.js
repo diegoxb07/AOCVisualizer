@@ -38,6 +38,8 @@
         'beta': { label: 'Beta (Slip °)', color: '#CC79A7', yAxisID: 'y1' },
         'vtWnd': { label: 'Vert Wind (m/s)', color: '#D55E00', yAxisID: 'y1' },
         'accZ': { label: 'Vertical Accel (m/s²)', color: '#0072B2', yAxisID: 'y1' },
+        'acVs': { label: 'Aircraft Vert Speed (m/s)', color: '#009E73', yAxisID: 'y1' },
+        'loadFactor': { label: 'Load Factor (g)', color: '#CC79A7', yAxisID: 'yG' },
         'mixRate': { label: 'Mixing Ratio (g/kg)', color: '#009E73', yAxisID: 'y1' },
         'thetaE': { label: 'Theta E (K)', color: '#CC79A7', yAxisID: 'y1' },
         'pressure': { label: 'Static Press (mb)', color: '#E69F00', yAxisID: 'y' }

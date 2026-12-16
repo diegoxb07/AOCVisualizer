@@ -159,6 +159,7 @@
                 let radAlt = getVal(parts, 'AltRa.1');
                 if (radAlt === null && getVal(parts, 'AltRaft.1') !== null) { radAlt = getVal(parts, 'AltRaft.1') * 0.3048; stats.derived.radAltFromFeet++; }
 
+                const accZ = getVal(parts, 'ACCZref') ?? getVal(parts, 'AccZI.1') ?? null;
                 if (!stats.timeSource && timeSrc) stats.timeSource = timeSrc;
                 stats.parsed++;
                 tempParsedData.push({
@@ -168,7 +169,11 @@
                     th: getVal(parts, 'THDGref') ?? getVal(parts, 'THdgI.1') ?? null, pitch: getVal(parts, 'PITCHref') ?? getVal(parts, 'PitchI.1') ?? null, roll: getVal(parts, 'ROLLref') ?? getVal(parts, 'RollI.1') ?? null,
                     alpha: getVal(parts, 'AA.1') ?? getVal(parts, 'AAref') ?? getVal(parts, 'PDALPHA.1') ?? getVal(parts, 'PDALPHAref') ?? null, beta: getVal(parts, 'SA.1') ?? getVal(parts, 'SAref') ?? getVal(parts, 'PDBETA.1') ?? getVal(parts, 'PDBETAref') ?? null,
                     tas: tasKt, ias: iasKt, gpsAlt: getVal(parts, 'ALTref') ?? getVal(parts, 'AltGPS.1') ?? getVal(parts, 'AltGPS.2') ?? getVal(parts, 'AltGPS.3') ?? getVal(parts, 'AltGPS.4') ?? null, radAlt: radAlt,
-                    dValue: getVal(parts, 'DV.d') ?? null, vtWnd: rawVz, mixRate: finalMixRate, thetaE: getVal(parts, 'THETAE.d') ?? null, accZ: getVal(parts, 'ACCZref') ?? getVal(parts, 'AccZI.1') ?? null
+                    dValue: getVal(parts, 'DV.d') ?? null, vtWnd: rawVz, mixRate: finalMixRate, thetaE: getVal(parts, 'THETAE.d') ?? null, accZ: accZ,
+                    // ACCZref has gravity removed, so 1 g is added back. AccAZI is mis-scaled on the G-IV and stays out.
+                    loadFactor: accZ !== null ? 1 + accZ / 9.80665 : null,
+                    // positive up. VelZI.1 reads positive down, so it stays out.
+                    acVs: getVal(parts, 'VelZI-GPS.1') ?? getVal(parts, 'VelZGPS.1') ?? null
                 });
             } catch (err) { stats.dropped.error++; continue; }
         }
@@ -220,8 +225,27 @@
             else current.computedVsi = 0;
             cleaned.push(current);
         }
+        fillVerticalSpeedFromGps(cleaned);
         stats.rows = cleaned.length;
         return { rows: cleaned, stats };
+    }
+
+    // files with no vertical speed channel (the G-IV) get it from the change in GPS altitude, a
+    // centered difference over about 5 s so one noisy sample cannot spike it.
+    function fillVerticalSpeedFromGps(rows) {
+        if (rows.some(r => r.acVs !== null && r.acVs !== undefined)) return;
+        const HALF = 2.5;
+        let lo = 0, hi = 0;
+        for (let i = 0; i < rows.length; i++) {
+            const t = rows[i].absSeconds;
+            while (rows[lo].absSeconds < t - HALF) lo++;
+            while (hi + 1 < rows.length && rows[hi + 1].absSeconds <= t + HALF) hi++;
+            let a = lo, b = hi;
+            while (a < i && rows[a].gpsAlt === null) a++;
+            while (b > i && rows[b].gpsAlt === null) b--;
+            const dt = rows[b].absSeconds - rows[a].absSeconds;
+            rows[i].acVs = (dt > 0 && rows[a].gpsAlt !== null && rows[b].gpsAlt !== null) ? (rows[b].gpsAlt - rows[a].gpsAlt) / dt : null;
+        }
     }
 
     // One human-readable line disclosing what the parser did to the file: how many rows survived,

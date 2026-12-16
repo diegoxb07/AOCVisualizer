@@ -719,6 +719,12 @@ body.media-collapsed .float-panel { display: none !important; }
 .filter-col { display: flex; flex-direction: column; gap: 6px; }
 .filter-lbl { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; color: var(--accent); cursor: pointer; user-select: none; white-space: nowrap; }
 .filter-cb { accent-color: var(--accent); width: 12px; height: 12px; cursor: pointer; flex-shrink: 0; }
+/* units switch: on reads S.I, off reads imperial, and the text beside it names the one in use */
+.unit-switch-cb { appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 22px; height: 12px; margin: 0; border-radius: 6px; background: color-mix(in oklab, var(--text-muted) 45%, transparent); cursor: pointer; transition: background 0.15s; }
+.unit-switch-cb::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.unit-switch-cb:checked { background: var(--accent); }
+.unit-switch-cb:checked::after { transform: translateX(10px); }
+.unit-switch-cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .filter-child { margin-left: 18px; position: relative; }
 /* Elbow connector: descends from just below the Cockpit PFD checkbox and turns right into the child
    checkbox. Starts below the parent row (top negative but small) so it never overlaps the PFD filter. */

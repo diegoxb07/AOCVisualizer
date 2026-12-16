@@ -38,7 +38,9 @@
                 if (Math.abs(xPixel - playheadPx) < 15) chart.canvas.style.cursor = 'ew-resize';
                 else chart.canvas.style.cursor = 'crosshair';
             },
-            scales: { x: { grid: { color: 'rgba(15,23,42,0.06)' }, ticks: { color: axisInk, font: { family: CHART_FONT_MONO, size: 10 }, maxTicksLimit: 8 } }, y: { type: 'linear', position: 'left', display: 'auto', grid: { color: 'rgba(15,23,42,0.08)' }, ticks: tickConfig, title: { display: true, text: titleText, color: axisInk, font: { family: CHART_FONT_SANS, size: 11, weight: '600' } }, afterDataLimits: limitCallback }, y1: { type: 'linear', position: 'right', display: 'auto', grid: { drawOnChartArea: false }, ticks: tickConfigY1, afterDataLimits: limitCallback } },
+            scales: { x: { grid: { color: 'rgba(15,23,42,0.06)' }, ticks: { color: axisInk, font: { family: CHART_FONT_MONO, size: 10 }, maxTicksLimit: 8 } }, y: { type: 'linear', position: 'left', display: 'auto', grid: { color: 'rgba(15,23,42,0.08)' }, ticks: tickConfig, title: { display: true, text: titleText, color: axisInk, font: { family: CHART_FONT_SANS, size: 11, weight: '600' } }, afterDataLimits: limitCallback }, y1: { type: 'linear', position: 'right', display: 'auto', grid: { drawOnChartArea: false }, ticks: tickConfigY1, afterDataLimits: limitCallback },
+                // load factor gets its own axis so a ~1 g line never squashes the m/s or ft/min series beside it
+                yG: { type: 'linear', position: 'left', display: 'auto', grid: { drawOnChartArea: false }, ticks: { color: '#9d4f7c', font: { family: CHART_FONT_MONO, size: 10 } }, title: { display: true, text: 'g', color: '#9d4f7c', font: { family: CHART_FONT_SANS, size: 11, weight: '600' } }, afterDataLimits: (scale) => { const r = scale.max - scale.min; if (r < 0.5) { const mid = (scale.max + scale.min) / 2; scale.max = mid + 0.25; scale.min = mid - 0.25; } } } },
             plugins: { tooltip: { callbacks: { afterTitle: (items) => {
                 // the tooltip title is the sample's time; add its lat/lon underneath (same hover).
                 const d = items.length && filteredData[items[0].dataIndex];
@@ -137,7 +139,7 @@
         buildSubChart('attChart', [{key:'pitch'}, {key:'roll'}, {key:'alpha', hidden:true}, {key:'beta', hidden:true}], 'Flow Angles (°)', { enforceIntegers: true, minRange: 5 });
         buildSubChart('altChart', [{key:'pAlt'}, {key:'gpsAlt', hidden:true}, {key:'dValue', hidden:true}, {key:'radAlt', hidden:true}], `Altitude Profile (${isImp ? 'ft' : 'm'})`, { enforceIntegers: true, minRange: 100 });
         buildSubChart('tasChart', [{key:'tas'}, {key:'windSpd'}, {key:'ias'}], 'Speed Profiles (kt)', { enforceIntegers: true, minRange: 20 });
-        buildSubChart('vertWindChart', [{key:'vtWnd'}, {key:'accZ', hidden:true}], `Vertical Speeds & Accel (${isImp ? 'mph' : 'm/s'})`, { enforceIntegers: false, minRange: 2 });
+        buildSubChart('vertWindChart', [{key:'vtWnd'}, {key:'acVs'}, {key:'loadFactor', hidden:true}, {key:'accZ', hidden:true}], `Vertical Speeds (${isImp ? 'ft/min' : 'm/s'})`, { enforceIntegers: false, minRange: isImp ? 400 : 2 });
         buildSubChart('sfcChart', [{key:'sfcPr'}, {key:'pressure', hidden:true}], 'Pressure Profiles (mb)', { enforceIntegers: false, minRange: 1 });
         buildSubChart('thermoChart', [{key:'thetaE'}, {key:'mixRate', hidden:true}], 'Thermodynamics & Moisture', { enforceIntegers: false, minRange: 2 });
         buildDropdownMenus();

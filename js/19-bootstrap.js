@@ -408,7 +408,7 @@
 
     const CLIP_NAME_FALLBACK = {
         tempChart: 'Temperature', navChart: 'Navigation Angles', attChart: 'Attitude / Flow',
-        altChart: 'Altitude', tasChart: 'Speed', vertWindChart: 'Vertical Wind & Accel',
+        altChart: 'Altitude', tasChart: 'Speed', vertWindChart: 'Vertical Speeds',
         sfcChart: 'Pressure', thermoChart: 'Thermodynamics', parameterChart: 'Custom Graph'
     };
     function clipChartFor(id) { return id === 'parameterChart' ? masterChartInstance : customCharts[id]; }
@@ -1151,6 +1151,8 @@
         const KEY = 'aocVizPrefs';
         try {
             const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+            // units default to S.I; a choice saved before that default existed is dropped once.
+            if (saved.unitsV !== 1) { delete saved.toggleSI; saved.unitsV = 1; localStorage.setItem(KEY, JSON.stringify(saved)); }
             PREF_IDS.forEach(id => {
                 const el = document.getElementById(id); if (!el || !(id in saved)) return;
                 if (el.type === 'checkbox') {

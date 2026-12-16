@@ -34,7 +34,7 @@
          with no internet; only the recon-archive/satellite APIs need one.
          css/tailwind.css is COMPILED, not hand-written, regenerate after changing Tailwind
          classes in index.html or js/*.js:  npx tailwindcss@3 -i tailwind.input.css -o css/tailwind.css --minify -->
-    <link rel="stylesheet" href="css/tailwind.css?v=20261216a">
+    <link rel="stylesheet" href="css/tailwind.css?v=20261216b">
     <script src="lib/chart.umd.min.js"></script>
     <script src="lib/chartjs-plugin-zoom.min.js"></script>
     <script src="lib/three.min.js"></script>
@@ -45,7 +45,7 @@
     <!-- the interface font starts loading with the page, so text draws in it from the first frame -->
     <link rel="preload" href="lib/fonts/nunito-sans/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="lib/fonts/public-sans/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/app.css?v=20261216a">
+    <link rel="stylesheet" href="css/app.css?v=20261216b">
 </head>
 <body class="font-sans antialiased">
 
@@ -60,13 +60,13 @@
             <span id="loadingProgressPct">0%</span>
             <span id="loadingProgressSpeed"></span>
         </div>
-        <!-- shown only while an archive download runs (loadReconMission). the link opens the mission's
-             folder in the SEB archive in a new tab and stops the download; the copy of the upload box
-             stops the download and opens the file picker -->
-        <p id="loadingDlNote" class="loading-dl-note hidden"><b class="loading-dl-q">Tired of waiting?</b> It will be faster if you manually download and upload the file from
+    </div>
+    <!-- shown while an archive flight downloads and parses (loadReconMission). the link opens the
+         mission's folder in the SEB archive in a new tab and stops the load; the copy of the upload box
+         stops the load and opens the file picker -->
+    <p id="loadingDlNote" class="loading-dl-note hidden"><b class="loading-dl-q">Tired of waiting?</b> It will be faster if you manually download and upload the file from
             <a id="loadingDlLink" href="https://seb.omao.noaa.gov/pub/acdata/" target="_blank" rel="noopener" title="Open this mission's folder in the SEB archive and stop the download here">the SEB archive</a> into the
             <button type="button" id="loadingDlUpload" class="upload-mock bg-panel-strip border border-dashed border-hairline-strong rounded" title="Stop the download and pick the file to upload"><span class="text-muted">or upload:</span> <span class="text-muted font-medium">Choose File</span></button> box instead.</p>
-    </div>
 </div>
 
 <section id="mainContainer">
@@ -844,7 +844,7 @@
             <ul>
                 <li><b>2D:</b> a flat map with coastlines, US states, satellite imagery, and wind barbs. Scroll to zoom and drag to pan, and if you pan away from the aircraft, click <b>Recenter on Aircraft</b> in the map header to bring it back into view.</li>
                 <li><b>3D:</b> a 3D view with terrain colored like the 2D map, hill shading when you look from a low angle, the ocean shaded by depth, city names on the ground, and an aircraft model flying the track at GPS or pressure altitude. Use the mouse to orbit around and zoom.</li>
-                <li>In <b>Settings</b> in the bottom bar, you can change the <b>Track Color Type</b> (wind speed or warming/cooling) and the <b>Wind Barb Preset</b> (wind speed, or hurricane wind field, which colors winds by Saffir-Simpson category and draws anything under 64 kt in black), pick the <b>3D Altitude Track</b>, and turn <b>Cockpit PFD</b>, <b>Metric HUD</b>, <b>Pitch HUD (3D)</b>, <b>Simple Icon (2D)</b>, and <b>Real Scale (3D)</b> on or off, with both HUDs on to start. Pick your units from the <b>Units</b> menu: <b>S.I</b> (meters, m/s, and °C) is the default, <b>Imperial</b> shows feet, ft/min, and °F, and <b>Aviation</b> shows feet and ft/min while keeping °C, and in all three you'll see knots, millibars, and load factor in g.</li>
+                <li>In <b>Settings</b> in the bottom bar, you can change the <b>Track Color Type</b> (wind speed or warming/cooling) and the <b>Wind Barb Preset</b> (wind speed, or hurricane wind field, which colors winds by Saffir-Simpson category and draws anything under 64 kt in black), pick the <b>3D Altitude Track</b>, and turn <b>Cockpit PFD</b>, <b>Metric HUD</b>, <b>Pitch HUD (3D)</b>, <b>Simple Icon (2D)</b>, and <b>Real Scale (3D)</b> on or off, with both HUDs on to start. Pick your units from the <b>Units</b> menu: <b>S.I</b>, the default, shows meters, m/s, and °C, <b>Imperial</b> shows feet, ft/min, and °F, and <b>Aviation</b> shows feet and ft/min with °C.</li>
                 <li><b>TDR:</b> open <b>Overlays</b> in the map header and click the <b>TDR</b> tab to see the Tail Doppler Radar on the tracker, in 2D or 3D, while the MMR video keeps playing. The app uses only quality-controlled (level 2) radar, so if a mission doesn't have any, you'll see the button greyed out as "TDR Unavailable".</li>
                 <li><b>TDR layers:</b> every layer is selected for you when the radar first loads. If you narrow it down to a few layers, the app remembers them while the page is open, even when you switch tabs, switch between 2D and 3D, or load another flight. If you end up with no layer selected, opening the TDR tab brings every layer back, so you never open the radar to an empty view. To turn the radar off, uncheck the box on the <b>TDR</b> tab, and it stays off when you switch tabs or switch between 2D and 3D until you check it again or click a layer. A selected layer shows a filled check box and a solid bar, and an unselected one shows an empty box and a hollow bar. In 3D the edges of each layer are drawn as solid walls, so the stack looks like a solid model of the storm with the layers showing through the top. Click layers to show them alone or together, or use <b>All</b> or <b>None</b>, where <b>None</b> turns the radar off. Each layer is named by the pressure its height would have in a <i>standard</i> atmosphere, so think of the mb value as a label for the height, because the real pressure levels inside a storm are at different heights.</li>
                 <li><b>TDR Legs:</b> each button is one radar leg, labeled with its number and time window. Click one to see just that leg as it looks at the end of the leg (click it again to go back to all legs), or click <b>Jump to Eye</b> beside it to go to the moment the aircraft came closest to the storm center on that leg. As you play through a leg, the radar fills in around the aircraft, and in 3D the white beam marks where the aircraft is. The first time every leg finishes downloading, the playhead jumps to the end of the last leg so you can see all the radar at once, and the MMR video and satellite imagery jump with it. If none of the legs load, the TDR tab closes and reads <b>TDR Failed to Load</b>, and you can load the flight again to retry. In 3D, the view stays zoomed out over the radar while it shows, with <b>Real Scale (3D)</b> turned off and zooming in limited to partway, and <b>Recenter on TDR</b> in the map header takes you back to the full view.</li>
@@ -873,16 +873,16 @@
 
             <h3 id="hs-charts">7. Charts, PFD, and HUD</h3>
             <ul>
-                <li><b>Charts:</b> the eight charts (temperature, nav angles, flow angles, altitude, speeds, vertical speeds, pressure, and thermodynamics) follow playback with a vertical line marking the current moment, and each one has its own zoom reset and buttons for adding or removing series. Load factor is in the vertical speeds chart, off to start, and when you turn it on it gets its own g scale on the left so the speed lines keep their scale.</li>
+                <li><b>Charts:</b> the eight charts (temperature, nav angles, flow angles, altitude, speeds, vertical speeds, pressure, and thermodynamics) follow playback with a vertical line marking the current moment, and each one has its own zoom reset and buttons for adding or removing series. Load factor is in the vertical speeds chart, off to start, on its own g scale.</li>
                 <li><b>Create Your Own Graph</b> lets you plot any variables against each other.</li>
-                <li><b>Cockpit PFD:</b> turn it on in <b>Settings</b> for a G1000-style display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, and a ground-track pointer. The <b>VSI</b> reads the aircraft's own vertical speed channel on the P-3, and on the G-IV, which has no such channel, it comes from how fast the GPS altitude changes over a few seconds. Two readouts are calculated, since the flight-level file doesn't record them: <b>GS</b> comes from the distance between positions over time (shown in grey because it's calculated), and the <b>slip/skid</b> ball uses the measured sideslip angle when the flight has one, or an estimate from roll, heading rate, and speed when it doesn't.</li>
+                <li><b>Cockpit PFD:</b> turn it on in <b>Settings</b> for a G1000-style display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, and a ground-track pointer. The <b>VSI</b> shows the aircraft's vertical speed. Two readouts are calculated, since the flight-level file doesn't record them: <b>GS</b> comes from the distance between positions over time (shown in grey because it's calculated), and the <b>slip/skid</b> ball uses the measured sideslip angle when the flight has one, or an estimate from roll, heading rate, and speed when it doesn't.</li>
                 <li><b>HUDs:</b> the <b>Metric HUD</b> on the map shows the flight-level values at the current moment, and the <b>Pitch HUD (3D)</b> shows pitch, roll, heading, and track in the 3D view. Both are on to start, and you can turn either one off in <b>Settings</b>.</li>
             </ul>
 
             <h3 id="hs-export">8. Exporting and sharing</h3>
             <ul>
                 <li><b>Record Clip:</b> click it to save part of the flight as a video. Pick a start and end (you'll see a preview of both), the tracker view, a satellite overlay, whether to include the MMR video, and up to four graphs, then click <b>Start Recording</b>, and the app draws the clip frame by frame at full 1080p and saves it as an .mp4, using the playback speed and 3D camera angle you have set. A progress card shows how far along it is, with <b>Stop and Save</b> to keep what's done so far and <b>Cancel</b> to drop it.</li>
-                <li><b>Share Link:</b> click it to copy a link that opens this mission at the moment and tracker view you're looking at.</li>
+                <li><b>Share Link:</b> click it to copy a link that opens this mission at the moment and tracker view you're looking at. For a file you uploaded, the link loads the same mission from the archive, so the file name has to start with the mission id.</li>
             </ul>
 
             <h3 id="hs-trouble">9. Troubleshooting</h3>
@@ -1013,37 +1013,37 @@
      whole page. Classic scripts, one shared global scope, load order matters. -->
     <!-- ?v= cache-buster: bump this token after editing any css/js so browsers (and the Codespaces
          port-preview) fetch the new files instead of a stale cached copy. -->
-    <script src="js/00-var-catalog.js?v=20261216a"></script>
-    <script src="js/01-state.js?v=20261216a"></script>
-    <script src="js/02-satellite.js?v=20261216a"></script>
-    <script src="js/03-metrics.js?v=20261216a"></script>
-    <script src="js/04-geo-measure.js?v=20261216a"></script>
-    <script src="js/05-interpolation.js?v=20261216a"></script>
-    <script src="js/06-ocr.js?v=20261216a"></script>
-    <script src="js/07-ui-controls.js?v=20261216a"></script>
-    <script src="js/07b-plane-models.js?v=20261216a"></script>
-    <script src="js/07c-terrain.js?v=20261216a"></script>
-    <script src="js/07d-tdr.js?v=20261216a"></script>
-    <script src="js/08-ocr-lock-export.js?v=20261216a"></script>
-    <script src="js/09-interaction.js?v=20261216a"></script>
-    <script src="js/10-point-analysis.js?v=20261216a"></script>
-    <script src="js/11-layout.js?v=20261216a"></script>
-    <script src="js/11c-float-panels.js?v=20261216a"></script>
-    <script src="js/11b-parser-core.js?v=20261216a"></script>
-    <script src="js/12-file-parsing.js?v=20261216a"></script>
-    <script src="js/12b-recon-archive.js?v=20261216a"></script>
-    <script src="js/13-charts-master.js?v=20261216a"></script>
-    <script src="js/14-filters-sync.js?v=20261216a"></script>
-    <script src="js/15-map-render.js?v=20261216a"></script>
-    <script src="js/16-pfd-hud.js?v=20261216a"></script>
-    <script src="js/17-charts.js?v=20261216a"></script>
-    <script src="js/18-engine.js?v=20261216a"></script>
-    <script src="js/18b-flight-search.js?v=20261216a"></script>
-    <script src="js/19-bootstrap.js?v=20261216a"></script>
-    <script src="js/20-ui-polish.js?v=20261216a"></script>
-    <script src="js/22-avi-convert.js?v=20261216a"></script>
+    <script src="js/00-var-catalog.js?v=20261216b"></script>
+    <script src="js/01-state.js?v=20261216b"></script>
+    <script src="js/02-satellite.js?v=20261216b"></script>
+    <script src="js/03-metrics.js?v=20261216b"></script>
+    <script src="js/04-geo-measure.js?v=20261216b"></script>
+    <script src="js/05-interpolation.js?v=20261216b"></script>
+    <script src="js/06-ocr.js?v=20261216b"></script>
+    <script src="js/07-ui-controls.js?v=20261216b"></script>
+    <script src="js/07b-plane-models.js?v=20261216b"></script>
+    <script src="js/07c-terrain.js?v=20261216b"></script>
+    <script src="js/07d-tdr.js?v=20261216b"></script>
+    <script src="js/08-ocr-lock-export.js?v=20261216b"></script>
+    <script src="js/09-interaction.js?v=20261216b"></script>
+    <script src="js/10-point-analysis.js?v=20261216b"></script>
+    <script src="js/11-layout.js?v=20261216b"></script>
+    <script src="js/11c-float-panels.js?v=20261216b"></script>
+    <script src="js/11b-parser-core.js?v=20261216b"></script>
+    <script src="js/12-file-parsing.js?v=20261216b"></script>
+    <script src="js/12b-recon-archive.js?v=20261216b"></script>
+    <script src="js/13-charts-master.js?v=20261216b"></script>
+    <script src="js/14-filters-sync.js?v=20261216b"></script>
+    <script src="js/15-map-render.js?v=20261216b"></script>
+    <script src="js/16-pfd-hud.js?v=20261216b"></script>
+    <script src="js/17-charts.js?v=20261216b"></script>
+    <script src="js/18-engine.js?v=20261216b"></script>
+    <script src="js/18b-flight-search.js?v=20261216b"></script>
+    <script src="js/19-bootstrap.js?v=20261216b"></script>
+    <script src="js/20-ui-polish.js?v=20261216b"></script>
+    <script src="js/22-avi-convert.js?v=20261216b"></script>
     <script src="lib/mp4-muxer.js"></script>
-    <script src="js/23-clip-render.js?v=20261216a"></script>
+    <script src="js/23-clip-render.js?v=20261216b"></script>
     <!-- Offline support: sw.js precaches the whole app (css/js/lib/fonts/data, OCR engine), so
          after one online visit the page loads and replays flights with no network
          (docs/CONNECTIVITY.md). Registered on 'load' so the first-visit precache download never

@@ -60,8 +60,8 @@
         const label = document.getElementById('autosyncLabel'); label.classList.add('show'); setTimeout(() => { label.classList.remove('show'); }, 4000);
     }
 
-    // the mission id in the map header's corner, the tab title, and the share button, which needs an
-    // archive mission id. an archive load's id ends with the storm as "(NAME)", which the corner drops.
+    // the mission id in the map header's corner, the tab title, and the share button, which needs a
+    // mission id. an archive load's id ends with the storm as "(NAME)", which the corner drops.
     function updateMissionHeader() {
         const sub = document.getElementById('missionSubline');
         if (sub) {
@@ -71,9 +71,8 @@
             sub.classList.toggle('hidden', !idPart);
             document.title = (idPart ? idPart + ' · ' : '') + 'AOC Mission Visualizer';
         }
-        // Share links need an archive mission id; a manually uploaded file has none.
         const shareBtn = document.getElementById('shareLinkBtn');
-        if (shareBtn) shareBtn.disabled = !reconArchiveMeta;
+        if (shareBtn) shareBtn.disabled = !shareMissionId();
     }
     
     // the metric families that change unit away from S.I. one entry carries both halves of the

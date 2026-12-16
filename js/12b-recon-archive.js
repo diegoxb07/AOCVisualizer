@@ -189,19 +189,26 @@
         updateVisualComponents(currentIdx);
     }
 
+    // the mission id a share link reopens: the archive mission, or for an uploaded file the mission id
+    // its name starts with, so the link loads that same mission from the archive. '' when there is none.
+    function shareMissionId() {
+        if (reconArchiveMeta && reconArchiveMeta.missionId) return reconArchiveMeta.missionId;
+        return (flightMetaData && missionNameKey(flightMetaData.id)) || '';
+    }
+
     // Share button: copies a link that reopens this mission at the current playback moment in the
-    // current tracker view. Enabled by updateMissionHeader() only while an archive mission is loaded
-    // (a manually uploaded file has no mission id to share).
+    // current tracker view. Enabled by updateMissionHeader() while the flight has a mission id.
     (function wireShareLink() {
         const btn = document.getElementById('shareLinkBtn');
         if (!btn) return;
         btn.addEventListener('click', async () => {
-            if (!reconArchiveMeta || !filteredData.length) return;
+            const shareId = shareMissionId();
+            if (!shareId || !filteredData.length) return;
             const row = filteredData[currentIdx] || filteredData[0];
             let url = '';
             try {
                 const u = new URL(window.location.href);
-                u.searchParams.set('mission', reconArchiveMeta.missionId);
+                u.searchParams.set('mission', shareId);
                 u.searchParams.set('t', row.time);
                 u.searchParams.set('view', trackerModeSelect.value);
                 url = u.toString();
@@ -603,7 +610,7 @@
     (function wireDownloadStop() {
         const b = document.getElementById('loadingDlUpload');
         if (b) b.addEventListener('click', stopReconDownloadForUpload);
-        // the archive link opens in its own tab (its default action) and stops this download, so the
+        // the archive link opens in its own tab (its default action) and stops this load, so the
         // upload box is free once the file is downloaded
         const a = document.getElementById('loadingDlLink');
         if (a) a.addEventListener('click', () => {
@@ -650,14 +657,22 @@
         const progPct = document.getElementById('loadingProgressPct');
         const progSpeed = document.getElementById('loadingProgressSpeed');
         const dlNote = document.getElementById('loadingDlNote');
-        const hideProgress = () => { if (progWrap) progWrap.classList.add('hidden'); if (dlNote) dlNote.classList.add('hidden'); };
+        const hideProgress = () => { if (progWrap) progWrap.classList.add('hidden'); };
         try {
             if (subtext) subtext.textContent = `Downloading flight data for ${mission.mission_id}...`;
             if (progWrap) progWrap.classList.remove('hidden');
-            if (dlNote) dlNote.classList.remove('hidden');   // the upload-it-yourself note shows only during the download
+            if (dlNote) dlNote.classList.remove('hidden');   // stays up through the parse, until the overlay closes
             const dlLink = document.getElementById('loadingDlLink'); if (dlLink) dlLink.href = reconMissionFolderUrl(mission);
             const dlStart = performance.now();
             const dlAbort = new AbortController(); reconDownloadAbort = dlAbort;
+            // stopping from the bubble puts the header and status back right away, because a file
+            // picked from the upload box may start its own load before this one unwinds
+            dlAbort.signal.addEventListener('abort', () => {
+                flightMetaData = prevMeta;
+                if (typeof updateMissionHeader === 'function') updateMissionHeader();
+                setReconStatus(`Stopped loading ${missionId}, so you can upload the file yourself once you have it.`);
+                syncReconLoadButtonState();
+            });
             const buf = await fetchArrayBufferWithProgress(
                 RECON_API_BASE + '/v1/recon/mission/' + encodeURIComponent(missionId) + '/download',
                 (received, total) => {
@@ -675,23 +690,20 @@
                     document.title = `${pct}% ↓ ${mission.mission_id} · AOC Mission Visualizer`;
                 },
                 dlAbort.signal
-            ).finally(() => { if (reconDownloadAbort === dlAbort) reconDownloadAbort = null; });
+            );
             if (subtext) subtext.textContent = 'Parsing flight variables...';
             hideProgress();
-            await parseEntireFile(buf);
+            // the bubble can still stop the load while the file parses, so a flight picked from the
+            // upload box is never replaced by this one finishing behind it
+            const parsed = await parseFlightSource(buf).finally(() => { if (reconDownloadAbort === dlAbort) reconDownloadAbort = null; });
+            if (dlAbort.signal.aborted) throw new DOMException('stopped', 'AbortError');
+            applyParsedFlight(parsed);
             usedFullRes = true;
         } catch (e) {
+            // stopped from the bubble: the abort listener above already restored the header and status,
+            // and the overlay closed on the click, so nothing here may touch a load that started since
+            if (e && e.name === 'AbortError') return;
             hideProgress();
-            // stopped from the bubble's upload box: the flight on screen stays as it was, and the file
-            // picker is already open
-            if (e && e.name === 'AbortError') {
-                flightMetaData = prevMeta;
-                if (typeof updateMissionHeader === 'function') updateMissionHeader();
-                setReconStatus(`Stopped downloading ${missionId}, so you can upload the file yourself once you have it.`);
-                hideLoadingOverlay();
-                syncReconLoadButtonState();
-                return;
-            }
             // Full resolution only: no decimated-preview fallback, so a loaded flight always carries
             // every recorded variable rather than the sparse ~7-field copy. A failed download/parse
             // reports and aborts instead of opening a preview.

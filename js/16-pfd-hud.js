@@ -47,7 +47,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const w = c.width / dpr; const h = c.height / dpr; const cx = w / 2; const cy = h / 2;
         ctx.clearRect(0, 0, w, h);
-        const isImperial = !document.getElementById('toggleSI').checked, useGps = !document.getElementById('toggleGpsAlt').checked;
+        const usys = unitSystem(), useGps = !document.getElementById('toggleGpsAlt').checked;
         // The tape prefers IAS like a real G1000 (TAS gets its own data strip below); falls back to TAS.
         const hasAttitude = d.pitch !== null || d.roll !== null, pitch = d.pitch || 0, roll = d.roll || 0;
         // Under 8Hz smoothing the row carries synthesized turbulence micro-motion in pitch/roll and the
@@ -61,12 +61,13 @@
         const iasVal = (availableMetrics.has('ias') && d.ias !== null) ? d.ias : null;
         const spd = iasVal !== null ? iasVal : (d.tas !== null ? d.tas : null);
         let rawAlt = useGps ? (mGpsAlt !== null ? mGpsAlt : (mPAlt !== null ? mPAlt : (mRadAlt !== null ? mRadAlt : null))) : (mPAlt !== null ? mPAlt : (mGpsAlt !== null ? mGpsAlt : (mRadAlt !== null ? mRadAlt : null)));
-        const alt = rawAlt !== null ? (isImperial ? rawAlt / 0.3048 : rawAlt) : null;
+        const altFt = unitConverted('gpsAlt', usys), vsiFpm = unitConverted('acVs', usys);
+        const alt = rawAlt !== null ? (altFt ? rawAlt / 0.3048 : rawAlt) : null;
         // the aircraft's vertical speed channel (or the smoothed GPS climb rate on the G-IV); the
         // second by second pressure altitude difference is only a last resort, since it spikes in turbulence.
-        const rawVsi = d.acVs ?? d.computedVsi ?? 0; const vsi = isImperial ? rawVsi * 196.8504 : rawVsi;
+        const rawVsi = d.acVs ?? d.computedVsi ?? 0; const vsi = vsiFpm ? rawVsi * 196.8504 : rawVsi;
         const hdg = d.th !== null ? d.th : (d.gTrack !== null ? d.gTrack : null);
-        const altUnit = isImperial ? 'FT' : 'M', vsiUnitChars = isImperial ? ['F','P','M'] : ['M','/','S'], altPxPerUnit = isImperial ? (h / 1600) : (h / 400), altStep = isImperial ? 100 : 20, altMajorStep = isImperial ? 500 : 100, vsiMax = isImperial ? 2000 : 10; 
+        const altUnit = altFt ? 'FT' : 'M', vsiUnitChars = vsiFpm ? ['F','P','M'] : ['M','/','S'], altPxPerUnit = altFt ? (h / 1600) : (h / 400), altStep = altFt ? 100 : 20, altMajorStep = altFt ? 500 : 100, vsiMax = vsiFpm ? 2000 : 10; 
         const leftW = Math.max(32, Math.floor(w * 0.18)), rightW = Math.max(32, Math.floor(w * 0.18)), vsiW = Math.max(8, Math.floor(w * 0.05)), rightX = w - rightW - vsiW, vsiX = w - vsiW, botY = h - Math.max(26, Math.floor(h * 0.14));
         const fSize = w > 200 ? 12 : 9, fSizeLg = w > 200 ? 13 : 10, bugH = w > 200 ? 24 : 18;
         const pitchRatio = h / 50, spdPxPerKt = h / 80, hdgPxPerDeg = w / 71;
@@ -167,7 +168,7 @@
 
         // Radar-altimeter readout under the altitude box when low (like the G1000's RA on approach)
         if (availableMetrics.has('radAlt') && mRadAlt !== null && mRadAlt / 0.3048 < 2500) {
-            const raVal = isImperial ? mRadAlt / 0.3048 : mRadAlt;
+            const raVal = altFt ? mRadAlt / 0.3048 : mRadAlt;
             ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(rightX, cy + bugH / 2 + 3, rightW - 4, 14 * k);
             ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + Math.max(8, fSize - 2) + 'px monospace';
             ctx.fillText('RA ' + raVal.toFixed(0), rightX + (rightW - 4) / 2, cy + bugH / 2 + 3 + 7 * k);
@@ -215,7 +216,7 @@
         const cornerF = Math.max(8, fSize - 1), pad = 4, half = (h - botY) / 2;
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, botY, leftW, h - botY); ctx.fillRect(rightX, botY, rightW + vsiW, h - botY);
         ctx.font = 'bold ' + cornerF + 'px monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-        const oat = d.tempr !== null ? (isImperial ? d.tempr * 9 / 5 + 32 : d.tempr).toFixed(0) + '°' : '---';
+        const oat = d.tempr !== null ? (unitConverted('tempr', usys) ? d.tempr * 9 / 5 + 32 : d.tempr).toFixed(0) + '°' : '---';
         ctx.fillStyle = '#38bdf8'; ctx.fillText('OAT', pad, botY + half * 0.7);
         ctx.fillStyle = '#fff'; ctx.fillText(oat, pad + cornerF * 2.6, botY + half * 0.7);
         const gs = pfdGroundSpeedKt();
@@ -237,7 +238,7 @@
         // go through formatReading (js/07-ui-controls.js) instead.
         const reading = (v, dec, unit) => v !== null && v !== undefined ? sf(v, dec) + unit : 'NaN';
 
-        const isImperial = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
 
         // hemisphere from the sign, never assumed: an eastern-hemisphere or southern flight must not
         // read as N/W. matches js/17-charts.js and js/18b-flight-search.js.
@@ -247,10 +248,10 @@
         h += addHUD('LATITUDE', hemi(d.lat, 'N', 'S'));
         h += addHUD('LONGITUDE', hemi(d.lon, 'E', 'W'));
 
-        const gAltDisp = formatReading(d.gpsAlt, 'gpsAlt', 0, isImperial, [' m', ' ft']);
-        const pAltDisp = formatReading(d.pAlt, 'pAlt', 0, isImperial, [' m', ' ft']);
-        const rAltDisp = formatReading(d.radAlt, 'radAlt', 0, isImperial, [' m', ' ft']);
-        const dValueDisp = formatReading(d.dValue, 'dValue', 0, isImperial, [' m', ' ft']);
+        const gAltDisp = formatReading(d.gpsAlt, 'gpsAlt', 0, usys, [' m', ' ft']);
+        const pAltDisp = formatReading(d.pAlt, 'pAlt', 0, usys, [' m', ' ft']);
+        const rAltDisp = formatReading(d.radAlt, 'radAlt', 0, usys, [' m', ' ft']);
+        const dValueDisp = formatReading(d.dValue, 'dValue', 0, usys, [' m', ' ft']);
 
         // core altitude lines: GPS altitude first, pressure altitude beneath it.
         if (availableMetrics.has('gpsAlt')) h += addHUD('GPS ALT', gAltDisp);
@@ -258,8 +259,8 @@
 
         if (availableMetrics.has('sfcPr')) h += addHUD('SFC PRESS', reading(d.sfcPr, 1, ' mb'));
         if (availableMetrics.has('windSpd')) h += addHUD('WIND SPEED', reading(d.windSpd, 1, ' kt'));
-        if (availableMetrics.has('tempr')) h += addHUD('AMBIENT TEMP', formatReading(d.tempr, 'tempr', 1, isImperial, [' °C', ' °F']), true);
-        if (availableMetrics.has('dewpt')) h += addHUD('DEW POINT', formatReading(d.dewpt, 'dewpt', 1, isImperial, [' °C', ' °F']), true);
+        if (availableMetrics.has('tempr')) h += addHUD('AMBIENT TEMP', formatReading(d.tempr, 'tempr', 1, usys, [' °C', ' °F']), true);
+        if (availableMetrics.has('dewpt')) h += addHUD('DEW POINT', formatReading(d.dewpt, 'dewpt', 1, usys, [' °C', ' °F']), true);
 
         // core metrics end here. extra metrics live below the fold and scroll into view, so the
         // HUD stays pinned to its core size and never covers content above.
@@ -273,15 +274,15 @@
         if (availableMetrics.has('alpha')) addExtra('ALPHA (AOA)', reading(d.alpha, 2, '°'));
         if (availableMetrics.has('beta')) addExtra('BETA (SLIP)', reading(d.beta, 2, '°'));
         if (availableMetrics.has('loadFactor')) addExtra('LOAD FACTOR', reading(d.loadFactor, 2, ' g'));
-        if (availableMetrics.has('acVs')) addExtra('VERT SPEED', formatReading(d.acVs, 'acVs', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min']));
-        if (availableMetrics.has('accZ')) addExtra('VERT ACCEL', formatReading(d.accZ, 'accZ', 2, isImperial, [' m/s²', ' ft/s²']));
+        if (availableMetrics.has('acVs')) addExtra('VERT SPEED', formatReading(d.acVs, 'acVs', unitConverted('acVs', usys) ? 0 : 1, usys, [' m/s', ' ft/min']));
+        if (availableMetrics.has('accZ')) addExtra('VERT ACCEL', formatReading(d.accZ, 'accZ', 2, usys, [' m/s²', ' ft/s²']));
         if (availableMetrics.has('radAlt')) addExtra('RADAR ALT', rAltDisp);
         if (availableMetrics.has('dValue')) addExtra('D-VALUE', dValueDisp);
         if (availableMetrics.has('tas')) addExtra('TRUE AIRSPD', reading(d.tas, 1, ' kt'));
         if (availableMetrics.has('ias')) addExtra('IND AIRSPD', reading(d.ias, 1, ' kt'));
         if (availableMetrics.has('th')) addExtra('TRUE HEADING', reading(d.th, 1, '°'));
         if (availableMetrics.has('gTrack')) addExtra('GROUND TRACK', reading(d.gTrack, 1, '°'));
-        if (availableMetrics.has('vtWnd')) addExtra('VERT WIND', formatReading(d.vtWnd, 'vtWnd', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min']));
+        if (availableMetrics.has('vtWnd')) addExtra('VERT WIND', formatReading(d.vtWnd, 'vtWnd', unitConverted('vtWnd', usys) ? 0 : 1, usys, [' m/s', ' ft/min']));
         if (availableMetrics.has('mixRate')) addExtra('MIXING RATIO', reading(d.mixRate, 2, ' g/kg'));
         if (availableMetrics.has('thetaE')) addExtra('THETA E', reading(d.thetaE, 1, ' K'), true);
         if (availableMetrics.has('pressure')) addExtra('FL PRESS', reading(d.pressure, 1, ' mb'));

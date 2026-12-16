@@ -163,7 +163,7 @@ The spinning cyclone marker shows roughly where the storm was at the current pla
 
 The eight charts (temperature, nav angles, flow angles, altitude, speeds, vertical speeds and accelerations, pressure, and thermodynamics) follow playback like everything else. Click ↺ to reset the zoom and ＋ to add or remove series, and scroll or drag to zoom and pan. The dashed **Create Graph** box under the charts lets you plot any variables in the file against each other.
 
-You'll find the display filters in the **Settings** menu at the right end of the bottom bar. **Cockpit PFD** opens a primary flight display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, a ground-track diamond, and OAT/GS/TAS/IAS readouts, where the GS and slip/skid ball are calculated from the data (the appendix explains how). The units switch starts on **S.I Units**, and when you flip it off it reads **Imperial Units**, so the label always names the units on screen. Your choice is saved for the next visit, and **GPS→Press Alt** switches the PFD altitude tape from GPS to pressure altitude when the file has both. The **Metric HUD** box on the map shows the live readings, and the **Pitch HUD (3D)** box shows pitch, roll, heading, and track on the 3D map. Both are on to start, and you can turn either one off there.
+You'll find the display filters in the **Settings** menu at the right end of the bottom bar. **Cockpit PFD** opens a primary flight display with an attitude ladder, airspeed, altitude, and heading tapes, a VSI, a bank scale with a slip/skid ball, a wind box, a ground-track diamond, and OAT/GS/TAS/IAS readouts, where the GS and slip/skid ball are calculated from the data (the appendix explains how). The **Units** menu starts on **S.I** and also offers **Imperial** and **Aviation**, which mixes feet and ft/min with °C for crews used to that set (the appendix lists each unit). There's a copy of the menu in the mini playback bar, your choice is saved for the next visit, and **GPS→Press Alt** switches the PFD altitude tape from GPS to pressure altitude when the file has both. The **Metric HUD** box on the map shows the live readings, and the **Pitch HUD (3D)** box shows pitch, roll, heading, and track on the 3D map. Both are on to start, and you can turn either one off there.
 
 **8Hz Smoothing** in the map header fills in the motion between the 1-second samples so playback looks more fluid. The small extra motion it adds is simulated, and it grows with the recorded vertical wind, so calm legs stay smooth and only bumpy air shakes the aircraft, while a file with no vertical wind gets a faint fixed amount so the aircraft always moves a little.
 
@@ -245,15 +245,17 @@ Most raw columns come from redundant sensors (`.1`, `.2`, `.3`, and so on), and 
 
 Column suffixes: `.d` derived, `.c` corrected, `.N` sensor index, `ref` chosen reference. The families include INE (inertial), GPS, air-data unit (ADDU), dropsonde (`DS_`), and the SFMR surface-wind radiometer.
 
-Values are stored in metric, and the readouts start in S.I. Turn the units switch off for imperial:
+Values are stored in metric, and the readouts start in S.I. Pick another system from the **Units** menu in Settings:
 
-| Value | S.I | Imperial |
-| --- | --- | --- |
-| Pressure, GPS, and radar altitude, D-value | m | ft (m ÷ 0.3048) |
-| Vertical wind, aircraft vertical speed | m/s | ft/min (m/s × 196.8504) |
-| Vertical acceleration | m/s² | ft/s² |
-| Temperature, dew point | °C | °F |
-| Load factor | g | g |
+| Value | S.I | Imperial | Aviation |
+| --- | --- | --- | --- |
+| Pressure, GPS, and radar altitude, D-value | m | ft (m ÷ 0.3048) | ft |
+| Vertical wind, aircraft vertical speed, PFD VSI | m/s | ft/min (m/s × 196.8504) | ft/min |
+| Vertical acceleration | m/s² | ft/s² | m/s² |
+| Temperature, dew point | °C | °F | °C |
+| Pressure | mb | mb | mb |
+| Wind speed, airspeeds | kt | kt | kt |
+| Load factor | g | g | g |
 
 Knots and nautical miles are always left as they are, and any variable missing from the file you loaded is greyed out.
 
@@ -262,7 +264,7 @@ Knots and nautical miles are always left as they are, and any variable missing f
 
 Everything the app plots is either read from the file as loaded or worked out from it in standard ways, as described below.
 
-**Unit normalization.** Values are stored in metric. Where a source channel is in m/s, wind speed, true airspeed, and indicated airspeed are converted to knots (x 1.94384), and a radar altitude given in feet is converted to meters (x 0.3048). The units switch only changes what's displayed.
+**Unit normalization.** Values are stored in metric. Where a source channel is in m/s, wind speed, true airspeed, and indicated airspeed are converted to knots (x 1.94384), and a radar altitude given in feet is converted to meters (x 0.3048). The Units menu only changes what's displayed.
 
 **Pressure altitude.** When a file is missing a recorded pressure altitude, the app works it out from static pressure `P` (mb) with the standard-atmosphere formula `alt_m = (1 - (P / 1013.25)^0.190284) x 44307.69`.
 

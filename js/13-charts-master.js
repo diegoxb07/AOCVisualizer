@@ -27,9 +27,9 @@
         if (!chart) return;
 
         if (isChecked) {
-            const isImp = !document.getElementById('toggleSI').checked;
+            const usys = unitSystem();
             const ds = createDatasetConfig(metricKey, false);
-            ds.data = filteredData.map(d => getConvertedVal(d[metricKey], metricKey, isImp));
+            ds.data = filteredData.map(d => getConvertedVal(d[metricKey], metricKey, usys));
             chart.data.datasets.push(ds);
         } else {
             const idx = chart.data.datasets.findIndex(ds => ds.metricKey === metricKey);
@@ -64,7 +64,7 @@
     // greyed and inert, so the menu keeps the same shape from one flight to the next.
     function buildMetricMenu(menu, chart, clearLabel, onClear, onPick) {
         menu.innerHTML = '';
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const activeKeys = chart ? chart.data.datasets.map(ds => ds.metricKey) : [];
 
         const clearItem = document.createElement('div');
@@ -83,7 +83,7 @@
         Object.keys(METRIC_DEFS).forEach(key => {
             const item = document.createElement('div');
             item.className = `dropdown-item ${activeKeys.includes(key) ? 'active' : ''}`;
-            item.innerText = getMetricLabel(key, isImp);
+            item.innerText = getMetricLabel(key, usys);
             item.style.color = mutedMetricColor(METRIC_DEFS[key].color);
 
             if (availableMetrics.has(key)) {

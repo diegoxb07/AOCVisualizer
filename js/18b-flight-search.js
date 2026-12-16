@@ -18,7 +18,7 @@
     let cameFromSearch = false; // set while the preload modal is opened from here, to return on close
 
     const $ = (id) => document.getElementById(id);
-    const isImperial = () => { const el = $('toggleSI'); return !(el && el.checked); };
+    const unitsNow = () => unitSystem();
     const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     function fsLabel(id, rec) {
@@ -99,31 +99,31 @@
 
     // Down-sampled {x:elapsedMin, y:displayValue} series for the comparison graph (peaks are found
     // on the full-resolution rows separately, so thinning the line never moves a reported peak).
-    function fsLine(rows, key, t0, isImp) {
+    function fsLine(rows, key, t0, usys) {
         const pts = [];
         const valid = rows.filter((r) => r[key] != null && !isNaN(r[key]) && r.absSeconds != null);
         if (!valid.length) return pts;
         const stride = Math.max(1, Math.ceil(valid.length / 600));
         for (let i = 0; i < valid.length; i += stride) {
             const r = valid[i];
-            pts.push({ x: (r.absSeconds - t0) / 60, y: getConvertedVal(r[key], key, isImp) });
+            pts.push({ x: (r.absSeconds - t0) / 60, y: getConvertedVal(r[key], key, usys) });
         }
         const last = valid[valid.length - 1];
-        pts.push({ x: (last.absSeconds - t0) / 60, y: getConvertedVal(last[key], key, isImp) });
+        pts.push({ x: (last.absSeconds - t0) / 60, y: getConvertedVal(last[key], key, usys) });
         return pts;
     }
 
-    function fmtVal(rawVal, key, isImp) {
-        const v = getConvertedVal(rawVal, key, isImp);
+    function fmtVal(rawVal, key, usys) {
+        const v = getConvertedVal(rawVal, key, usys);
         if (v == null || isNaN(v)) return DASH;
         if (key === 'loadFactor') return v.toFixed(2);
         return Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1);
     }
     function fmtTime(row) { const t = row.time || '000000'; return `${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4)}Z`; }
-    function fmtAlt(row, isImp) {
+    function fmtAlt(row, usys) {
         const m = (row.gpsAlt != null && !isNaN(row.gpsAlt)) ? row.gpsAlt : row.pAlt;
         if (m == null || isNaN(m)) return DASH;
-        return isImp ? `${Math.round(m / 0.3048).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
+        return unitConverted('gpsAlt', usys) ? `${Math.round(m / 0.3048).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
     }
     function fmtPos(row) {
         if (row.lat == null || row.lon == null || isNaN(row.lat) || isNaN(row.lon)) return DASH;
@@ -135,13 +135,13 @@
     function populateMetricSelect() {
         const sel = $('fsMetricSelect');
         if (!sel || typeof METRIC_DEFS === 'undefined') return;
-        const isImp = isImperial();
+        const usys = unitsNow();
         const cur = sel.value;
         sel.innerHTML = '';
         Object.keys(METRIC_DEFS).forEach((k) => {
             const o = document.createElement('option');
             o.value = k;
-            o.textContent = getMetricLabel(k, isImp);
+            o.textContent = getMetricLabel(k, usys);
             sel.appendChild(o);
         });
         if (cur && METRIC_DEFS[cur]) sel.value = cur;
@@ -200,11 +200,11 @@
         if (!sel) return;
         const key = sel.value;
         const mode = (modeSel && modeSel.value === 'min') ? 'min' : 'max';
-        const isImp = isImperial();
+        const usys = unitsNow();
         const chosen = [...document.querySelectorAll('#fsFlightChecks .fs-check:checked')].map((cb) => cb.value);
         const st = $('fsStatus');
         if (!chosen.length) { if (st) st.textContent = 'Select at least one flight to search.'; return; }
-        if (st) st.textContent = `Scanning ${chosen.length} flight${chosen.length > 1 ? 's' : ''} for ${getMetricLabel(key, isImp)}...`;
+        if (st) st.textContent = `Scanning ${chosen.length} flight${chosen.length > 1 ? 's' : ''} for ${getMetricLabel(key, usys)}...`;
         const runBtn = $('fsRunBtn'); if (runBtn) runBtn.disabled = true;
 
         const results = [];
@@ -222,15 +222,15 @@
         ranked.forEach((r, i) => { r.color = FS_PALETTE[i % FS_PALETTE.length]; });
         const missing = results.filter((r) => !r.peak);
 
-        renderResults(ranked, missing, key, mode, isImp);
+        renderResults(ranked, missing, key, mode, usys);
         if (st) {
             st.textContent = ranked.length
-                ? `Ranked ${ranked.length} flight${ranked.length > 1 ? 's' : ''} by ${mode === 'max' ? 'highest' : 'lowest'} ${getMetricLabel(key, isImp)}.`
+                ? `Ranked ${ranked.length} flight${ranked.length > 1 ? 's' : ''} by ${mode === 'max' ? 'highest' : 'lowest'} ${getMetricLabel(key, usys)}.`
                 : 'None of the selected flights recorded that metric.';
         }
     }
 
-    function renderResults(ranked, missing, key, mode, isImp) {
+    function renderResults(ranked, missing, key, mode, usys) {
         const res = $('fsResults'); if (!res) return;
         if (!ranked.length) {
             res.style.display = 'none';
@@ -238,7 +238,7 @@
             return;
         }
         res.style.display = 'block';
-        const label = getMetricLabel(key, isImp);
+        const label = getMetricLabel(key, usys);
 
         const win = $('fsWinner');
         if (win) {
@@ -247,20 +247,20 @@
                 win.style.cssText = 'padding:10px 12px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:6px;';
                 win.innerHTML =
                     `<div style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);">${mode === 'max' ? 'Highest' : 'Lowest'} ${escapeHtml(label)}</div>` +
-                    `<div style="font-size:20px;font-weight:700;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums;">${fmtVal(w.peak.value, key, isImp)}</div>` +
+                    `<div style="font-size:20px;font-weight:700;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums;">${fmtVal(w.peak.value, key, usys)}</div>` +
                     `<div style="font-size:12px;font-weight:600;color:var(--text);margin-top:2px;">${escapeHtml(w.label)}</div>` +
-                    `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${fmtTime(w.peak.row)} · ${fmtAlt(w.peak.row, isImp)} · ${fmtPos(w.peak.row)}</div>`;
+                    `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${fmtTime(w.peak.row)} · ${fmtAlt(w.peak.row, usys)} · ${fmtPos(w.peak.row)}</div>`;
             } else {
                 win.style.cssText = '';
                 win.innerHTML = '';
             }
         }
 
-        renderChart(ranked, key, isImp, label);
-        renderTable(ranked, missing, key, isImp);
+        renderChart(ranked, key, usys, label);
+        renderTable(ranked, missing, key, usys);
     }
 
-    function renderTable(ranked, missing, key, isImp) {
+    function renderTable(ranked, missing, key, usys) {
         const box = $('fsTable'); if (!box) return;
         if (!ranked.length) { box.innerHTML = ''; return; }
         let html = '<table style="width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap;">';
@@ -273,9 +273,9 @@
             html += `<tr style="border-bottom:1px solid var(--border);${winRow ? 'background:var(--accent-soft);' : ''}">` +
                 `<td style="padding:5px 6px;color:var(--text-muted);">${i + 1}</td>` +
                 `<td style="padding:5px 6px;color:var(--text);"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${r.color};margin-right:6px;vertical-align:middle;"></span>${escapeHtml(r.label)}</td>` +
-                `<td style="padding:5px 6px;text-align:right;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;">${fmtVal(r.peak.value, key, isImp)}</td>` +
+                `<td style="padding:5px 6px;text-align:right;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;">${fmtVal(r.peak.value, key, usys)}</td>` +
                 `<td style="padding:5px 6px;color:var(--text-muted);font-variant-numeric:tabular-nums;">${fmtTime(r.peak.row)}</td>` +
-                `<td style="padding:5px 6px;color:var(--text-muted);font-variant-numeric:tabular-nums;">${fmtAlt(r.peak.row, isImp)}</td>` +
+                `<td style="padding:5px 6px;color:var(--text-muted);font-variant-numeric:tabular-nums;">${fmtAlt(r.peak.row, usys)}</td>` +
                 `<td style="padding:5px 6px;color:var(--text-muted);font-variant-numeric:tabular-nums;">${fmtPos(r.peak.row)}</td></tr>`;
         });
         html += '</tbody></table>';
@@ -285,7 +285,7 @@
         box.innerHTML = html;
     }
 
-    function renderChart(ranked, key, isImp, label) {
+    function renderChart(ranked, key, usys, label) {
         const canvas = $('fsChart');
         if (fsChartInstance) { fsChartInstance.destroy(); fsChartInstance = null; }
         if (!canvas || typeof Chart === 'undefined' || !ranked.length) return;
@@ -294,7 +294,7 @@
 
         const datasets = ranked.map((r, i) => ({
             label: r.label,
-            data: fsLine(r.rows, key, r.t0 != null ? r.t0 : firstValidAbs(r.rows, key), isImp),
+            data: fsLine(r.rows, key, r.t0 != null ? r.t0 : firstValidAbs(r.rows, key), usys),
             borderColor: r.color,
             backgroundColor: r.color,
             borderWidth: i === 0 ? 2.6 : 1.3,
@@ -308,7 +308,7 @@
         const wt0 = w.t0 != null ? w.t0 : firstValidAbs(w.rows, key);
         datasets.push({
             label: 'Peak',
-            data: [{ x: (w.peak.row.absSeconds - wt0) / 60, y: getConvertedVal(w.peak.value, key, isImp) }],
+            data: [{ x: (w.peak.row.absSeconds - wt0) / 60, y: getConvertedVal(w.peak.value, key, usys) }],
             borderColor: w.color,
             backgroundColor: w.color,
             pointRadius: 5,

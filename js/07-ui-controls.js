@@ -76,43 +76,51 @@
         if (shareBtn) shareBtn.disabled = !reconArchiveMeta;
     }
     
-    // the metric families that change unit under the imperial toggle. one entry carries both halves
-    // of the switch, the factor for the value and the substitution for the axis label, so a metric
-    // can never end up converted but still labelled metric. everything absent from this table is
-    // already unit-free or reported in the same unit either way (knots, millibars, degrees).
+    // the metric families that change unit away from S.I. one entry carries both halves of the
+    // change, the factor for the value and the substitution for the axis label, so a metric can never
+    // end up converted but still labelled metric. aviation marks the families the aviation units also
+    // convert (feet and ft/min, with temperature and acceleration left in S.I). everything absent from
+    // this table reads the same in every system (knots, millibars, degrees, g).
     const IMPERIAL_UNITS = [
-        { keys: ['vtWnd', 'acVs'], convert: v => v * 196.8504, relabel: l => l.replace('(m/s)', '(ft/min)') },
-        { keys: ['accZ'], convert: v => v / 0.3048, relabel: l => l.replace('(m/s²)', '(ft/s²)') },
-        { keys: ['gpsAlt', 'radAlt', 'pAlt', 'dValue'], convert: v => v / 0.3048, relabel: l => l.replace('(m)', '(ft)') },
-        { keys: ['tempr', 'dewpt'], convert: v => (v * 9 / 5) + 32, relabel: l => l.replace('(°C)', '(°F)') },
+        { keys: ['vtWnd', 'acVs'], aviation: true, convert: v => v * 196.8504, relabel: l => l.replace('(m/s)', '(ft/min)') },
+        { keys: ['accZ'], aviation: false, convert: v => v / 0.3048, relabel: l => l.replace('(m/s²)', '(ft/s²)') },
+        { keys: ['gpsAlt', 'radAlt', 'pAlt', 'dValue'], aviation: true, convert: v => v / 0.3048, relabel: l => l.replace('(m)', '(ft)') },
+        { keys: ['tempr', 'dewpt'], aviation: false, convert: v => (v * 9 / 5) + 32, relabel: l => l.replace('(°C)', '(°F)') },
     ];
 
-    function imperialUnitFor(key) {
-        return IMPERIAL_UNITS.find(u => u.keys.includes(key));
+    // the unit system picked in settings: 'si', 'imperial', or 'aviation'.
+    function unitSystem() {
+        const el = document.getElementById('unitsSelect');
+        return el ? el.value : 'si';
     }
 
-    function getConvertedVal(val, key, isImperial) {
-        if (val === null || val === undefined) return null;
-        if (!isImperial) return val;
+    // the conversion entry for a metric under a unit system, or undefined when it reads in S.I.
+    function unitConversionFor(key, sys) {
+        if (sys !== 'imperial' && sys !== 'aviation') return undefined;
+        const unit = IMPERIAL_UNITS.find(u => u.keys.includes(key));
+        return unit && (sys === 'imperial' || unit.aviation) ? unit : undefined;
+    }
 
-        const unit = imperialUnitFor(key);
+    function unitConverted(key, sys) { return !!unitConversionFor(key, sys); }
+
+    function getConvertedVal(val, key, sys) {
+        if (val === null || val === undefined) return null;
+        const unit = unitConversionFor(key, sys);
         return unit ? unit.convert(val) : val;
     }
 
-    function getMetricLabel(key, isImperial) {
+    function getMetricLabel(key, sys) {
         const label = METRIC_DEFS[key].label;
-        if (!isImperial) return label;
-
-        const unit = imperialUnitFor(key);
+        const unit = unitConversionFor(key, sys);
         return unit ? unit.relabel(label) : label;
     }
 
     // one reading written out for a readout: converted to the display unit and given the matching
-    // suffix from units, [metric, imperial]. a missing channel reads as a bare NaN with no unit, so
+    // suffix from units, [S.I, converted]. a missing channel reads as a bare NaN with no unit, so
     // a gap can never be mistaken for a measurement. used by the HUD and the point analysis report.
-    function formatReading(val, key, dec, isImperial, units) {
+    function formatReading(val, key, dec, sys, units) {
         if (val === null || val === undefined) return 'NaN';
-        return getConvertedVal(val, key, isImperial).toFixed(dec) + (isImperial ? units[1] : units[0]);
+        return getConvertedVal(val, key, sys).toFixed(dec) + (unitConverted(key, sys) ? units[1] : units[0]);
     }
 
     // 2D tracker aircraft glyphs: top-down silhouettes in a flight-tracker style, a white fill with a
@@ -1494,14 +1502,11 @@
     document.getElementById('toggleMetricHud').addEventListener('change', syncHudToggles);
     document.getElementById('togglePitchHud').addEventListener('change', syncHudToggles);
 
-    // the switch text names the units in use, so an unchecked switch reads imperial instead of leaving it implied
-    function syncUnitSwitchText() {
-        const si = document.getElementById('toggleSI').checked;
-        const mini = document.getElementById('miniToggleSI'); if (mini) mini.checked = si;
-        document.querySelectorAll('.unit-switch-text').forEach(el => { el.textContent = si ? 'S.I Units' : 'Imperial Units'; });
-    }
-    document.getElementById('toggleSI').addEventListener('change', () => { syncUnitSwitchText(); if (filteredData.length > 0) { buildChartLayout(); updateVisualComponents(currentIdx); } });
-    syncUnitSwitchText();
+    // the mini playback bar carries a copy of the units menu; both follow #unitsSelect
+    document.getElementById('unitsSelect').addEventListener('change', () => {
+        const mini = document.getElementById('miniUnitsSelect'); if (mini) mini.value = unitSystem();
+        if (filteredData.length > 0) { buildChartLayout(); updateVisualComponents(currentIdx); }
+    });
     document.getElementById('toggleGpsAlt').addEventListener('change', () => { if (filteredData.length > 0) { if (trackerModeSelect.value === '3d') build3DScene(); updateVisualComponents(currentIdx); } });
     
     videoSyncMode.addEventListener('change', (e) => {

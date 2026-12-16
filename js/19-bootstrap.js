@@ -143,7 +143,7 @@
         const miniSlider = $('miniTimelineSlider');
         if (!miniSlider) return;
         const mainSlider = $('timelineSlider'), mainTime = $('timelineTimeDisplay');
-        const miniTime = $('miniTimeDisplay'), miniPlay = $('miniPlayBtn'), miniSI = $('miniToggleSI');
+        const miniTime = $('miniTimeDisplay'), miniPlay = $('miniPlayBtn'), miniUnits = $('miniUnitsSelect');
         // sliding: forward to the real slider (its own handlers slide; the window mouseup ends it).
         miniSlider.addEventListener('mousedown', () => mainSlider.dispatchEvent(new Event('mousedown')));
         miniSlider.addEventListener('touchstart', () => mainSlider.dispatchEvent(new Event('touchstart')), { passive: true });
@@ -151,7 +151,7 @@
         miniPlay.addEventListener('click', () => $('playPauseBtn').click());
         $('miniMarkBtn').addEventListener('click', () => $('markBtn').click());
         $('miniClearBtn').addEventListener('click', () => $('clearMarksBtn').click());
-        miniSI.addEventListener('change', () => { const t = $('toggleSI'); t.checked = miniSI.checked; t.dispatchEvent(new Event('change')); });
+        miniUnits.addEventListener('change', () => { const t = $('unitsSelect'); t.value = miniUnits.value; t.dispatchEvent(new Event('change')); });
         // main -> mini mirror; called each frame from updateVisualComponents and on collapse toggle.
         window.syncMiniPlaybackBar = function () {
             miniSlider.min = mainSlider.min;
@@ -160,7 +160,7 @@
             miniSlider.disabled = mainSlider.disabled;
             if (miniTime && mainTime) miniTime.textContent = mainTime.innerText;
             if (miniPlay) miniPlay.textContent = isPlaying ? 'Pause' : 'Play';
-            if (miniSI) miniSI.checked = $('toggleSI').checked;
+            if (miniUnits) miniUnits.value = $('unitsSelect').value;
         };
     })();
 
@@ -417,8 +417,8 @@
         const cd = clipCustomDef(id);
         if (cd) {
             if (!cd.keys.length) return 'Custom graph';
-            const isImp = !document.getElementById('toggleSI').checked;
-            return cd.keys.map(k => getMetricLabel(k, isImp).replace(/\s*\([^)]*\)\s*$/, '')).join(', ');
+            const usys = unitSystem();
+            return cd.keys.map(k => getMetricLabel(k, usys).replace(/\s*\([^)]*\)\s*$/, '')).join(', ');
         }
         const titleEl = document.getElementById('title-' + id);
         if (titleEl && titleEl.childNodes[0] && titleEl.childNodes[0].nodeValue) {
@@ -429,10 +429,10 @@
     }
     function clipTimeline() { return filteredData.map(d => `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4)}`); }
     function clipDatasetsFor(keys) {
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         return keys.filter(k => availableMetrics.has(k)).map(k => {
             const ds = createDatasetConfig(k);
-            ds.data = filteredData.map(d => getConvertedVal(d[k], k, isImp));
+            ds.data = filteredData.map(d => getConvertedVal(d[k], k, usys));
             return ds;
         });
     }
@@ -451,7 +451,7 @@
         const box = document.getElementById('clipCustomList'); if (!box) return;
         destroyClipPreviews();
         box.innerHTML = '';
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const metrics = [...availableMetrics];
         clipCustomDefs.forEach((def, i) => {
             const card = document.createElement('div');
@@ -469,7 +469,7 @@
             metrics.forEach(k => {
                 const lbl = document.createElement('label'); lbl.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;';
                 const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'accent-accent'; cb.style.cssText = 'width:13px;height:13px;flex:none;'; cb.checked = def.keys.includes(k);
-                const span = document.createElement('span'); span.textContent = getMetricLabel(k, isImp);
+                const span = document.createElement('span'); span.textContent = getMetricLabel(k, usys);
                 if (typeof METRIC_DEFS !== 'undefined' && METRIC_DEFS[k]) span.style.color = METRIC_DEFS[k].color;
                 cb.addEventListener('change', () => {
                     if (cb.checked) { if (!def.keys.includes(k)) def.keys.push(k); }
@@ -1147,12 +1147,10 @@
        no-op safely when no flight is loaded yet. */
     (function persistDisplayPrefs() {
         // toggleRealScale is deliberately absent: Real Scale always starts off, never remembered.
-        const PREF_IDS = ['toggleSI', 'toggle8Hz', 'togglePfd', 'toggleMetricHud', 'togglePitchHud', 'simpleTrackerIcon', 'trackerModeSelect', 'pathColorSelect', 'barbColorSelect', 'trackAltSelect'];
+        const PREF_IDS = ['unitsSelect', 'toggle8Hz', 'togglePfd', 'toggleMetricHud', 'togglePitchHud', 'simpleTrackerIcon', 'trackerModeSelect', 'pathColorSelect', 'barbColorSelect', 'trackAltSelect'];
         const KEY = 'aocVizPrefs';
         try {
             const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-            // units default to S.I; a choice saved before that default existed is dropped once.
-            if (saved.unitsV !== 1) { delete saved.toggleSI; saved.unitsV = 1; localStorage.setItem(KEY, JSON.stringify(saved)); }
             PREF_IDS.forEach(id => {
                 const el = document.getElementById(id); if (!el || !(id in saved)) return;
                 if (el.type === 'checkbox') {

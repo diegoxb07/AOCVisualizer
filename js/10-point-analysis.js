@@ -25,7 +25,7 @@
         // surface pressure. there is no default level; a placeholder here would print as a
         // measured value.
         const targetPr = dataRow.pressure !== null ? dataRow.pressure : (dataRow.sfcPr !== null ? dataRow.sfcPr : null);
-        const isImperial = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const useGps = !document.getElementById('toggleGpsAlt').checked;
 
         let rhCalc = null;
@@ -45,29 +45,29 @@
 
         if (targetPr !== null) statsHTML += paRow('BARO LEVEL', `<span style="color:var(--val-cool); font-weight:bold;">${pointFixed(targetPr, 1)} mb</span>`);
 
-        const gAltDisp = formatReading(dataRow.gpsAlt, 'gpsAlt', 0, isImperial, [' m', ' ft']);
-        const pAltDisp = formatReading(dataRow.pAlt, 'pAlt', 0, isImperial, [' m', ' ft']);
-        const dValueDisp = formatReading(dataRow.dValue, 'dValue', 0, isImperial, [' m', ' ft']);
+        const gAltDisp = formatReading(dataRow.gpsAlt, 'gpsAlt', 0, usys, [' m', ' ft']);
+        const pAltDisp = formatReading(dataRow.pAlt, 'pAlt', 0, usys, [' m', ' ft']);
+        const dValueDisp = formatReading(dataRow.dValue, 'dValue', 0, usys, [' m', ' ft']);
 
         if (useGps) { if (availableMetrics.has('gpsAlt')) statsHTML += paRow('GPS ALTITUDE', `<span style="color:var(--accent); font-weight:bold;">${gAltDisp}</span>`); }
         else { if (availableMetrics.has('pAlt')) statsHTML += paRow('PRESS ALT', `<span style="color:var(--val-alt); font-weight:bold;">${pAltDisp}</span>`); }
 
         if (availableMetrics.has('tempr') || availableMetrics.has('dewpt')) {
-            const tDisp = formatReading(dataRow.tempr, 'tempr', 1, isImperial, ['°C', '°F']);
-            const tdDisp = formatReading(dataRow.dewpt, 'dewpt', 1, isImperial, ['°C', '°F']);
+            const tDisp = formatReading(dataRow.tempr, 'tempr', 1, usys, ['°C', '°F']);
+            const tdDisp = formatReading(dataRow.dewpt, 'dewpt', 1, usys, ['°C', '°F']);
             statsHTML += paRow('ENVIRONMENT', `<span style="color:#ef4444; font-weight:bold;">${tDisp}</span> / <span style="color:var(--val-cool); font-weight:bold;">${tdDisp}</span>`);
         }
 
         if (rhCalc !== null) statsHTML += paRow('COMPUTED RH', `<span style="color:var(--text-muted); font-weight:bold;">${pointFixed(rhCalc, 1)}%</span>`);
         if (availableMetrics.has('windSpd')) statsHTML += paRow('WIND VECTOR', `<span style="color:var(--val-warm); font-weight:bold;">${pointFixed(dataRow.windDir, 0)}° @ ${pointFixed(dataRow.windSpd, 1)} kt</span>`);
         if (availableMetrics.has('loadFactor')) statsHTML += paRow('LOAD FACTOR', `<span style="color:var(--text-muted); font-weight:bold;">${pointFixed(dataRow.loadFactor, 2)} g</span>`);
-        if (availableMetrics.has('acVs')) statsHTML += paRow('VERT SPEED', `<span style="color:var(--accent); font-weight:bold;">${formatReading(dataRow.acVs, 'acVs', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min'])}</span>`);
-        if (availableMetrics.has('accZ')) statsHTML += paRow('VERT ACCEL', `<span style="color:var(--text-muted); font-weight:bold;">${formatReading(dataRow.accZ, 'accZ', 2, isImperial, [' m/s²', ' ft/s²'])}</span>`);
+        if (availableMetrics.has('acVs')) statsHTML += paRow('VERT SPEED', `<span style="color:var(--accent); font-weight:bold;">${formatReading(dataRow.acVs, 'acVs', unitConverted('acVs', usys) ? 0 : 1, usys, [' m/s', ' ft/min'])}</span>`);
+        if (availableMetrics.has('accZ')) statsHTML += paRow('VERT ACCEL', `<span style="color:var(--text-muted); font-weight:bold;">${formatReading(dataRow.accZ, 'accZ', 2, usys, [' m/s²', ' ft/s²'])}</span>`);
         if (availableMetrics.has('pitch') || availableMetrics.has('roll')) statsHTML += paRow('PITCH / ROLL', `<span style="color:var(--accent); font-weight:bold;">${pointFixed(dataRow.pitch, 1)}° / ${pointFixed(dataRow.roll, 1)}°</span>`);
         if (availableMetrics.has('driftAngle')) statsHTML += paRow('DRIFT ANGLE', `<span style="color:var(--val-cool); font-weight:bold;">${pointFixed(dataRow.driftAngle, 1)}°</span>`);
         if (availableMetrics.has('tas')) statsHTML += paRow('TRUE AIRSPD', `<span style="color:var(--val-warm); font-weight:bold;">${pointFixed(dataRow.tas, 1)} kt</span>`);
         if (availableMetrics.has('ias')) statsHTML += paRow('IND AIRSPD', `<span style="color:var(--val-cool); font-weight:bold;">${pointFixed(dataRow.ias, 1)} kt</span>`);
-        if (availableMetrics.has('vtWnd')) statsHTML += paRow('VERT WIND', `<span style="color:#ff3d71; font-weight:bold;">${formatReading(dataRow.vtWnd, 'vtWnd', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min'])}</span>`);
+        if (availableMetrics.has('vtWnd')) statsHTML += paRow('VERT WIND', `<span style="color:#ff3d71; font-weight:bold;">${formatReading(dataRow.vtWnd, 'vtWnd', unitConverted('vtWnd', usys) ? 0 : 1, usys, [' m/s', ' ft/min'])}</span>`);
         if (availableMetrics.has('dValue')) statsHTML += paRow('D-VALUE', `<span style="color:var(--val-alt); font-weight:bold;">${dValueDisp}</span>`);
 
         statsHTML += `</div>`;
@@ -78,31 +78,31 @@
         if (!currentPointAnalysisData) return;
 
         const d = currentPointAnalysisData;
-        const isImperial = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const useGps = !document.getElementById('toggleGpsAlt').checked;
         const targetPr = d.pressure !== null ? d.pressure : (d.sfcPr !== null ? d.sfcPr : null);
 
         let report = `RECONNAISSANCE POINT ANALYSIS REPORT\n=========================================\nFlight ID    : ${flightMetaData.id}\nAircraft     : ${flightMetaData.aircraft}\nFlight Date  : ${flightMetaData.date}\nRequest Time : ${new Date().toLocaleString()}\n=========================================\nTime (UTC)   : ${d.time.slice(0,2)}:${d.time.slice(2,4)}:${d.time.slice(4)}\nLatitude     : ${pointHemi(d.lat, 'N', 'S', '')}\nLongitude    : ${pointHemi(d.lon, 'E', 'W', '')}\n`;
         if (targetPr !== null) report += `Baro Level   : ${pointFixed(targetPr, 1)} mb\n`;
 
-        const gAltDisp = formatReading(d.gpsAlt, 'gpsAlt', 0, isImperial, [' m', ' ft']);
-        const pAltDisp = formatReading(d.pAlt, 'pAlt', 0, isImperial, [' m', ' ft']);
+        const gAltDisp = formatReading(d.gpsAlt, 'gpsAlt', 0, usys, [' m', ' ft']);
+        const pAltDisp = formatReading(d.pAlt, 'pAlt', 0, usys, [' m', ' ft']);
 
         if (useGps) { if (availableMetrics.has('gpsAlt')) report += `GPS Altitude : ${gAltDisp}\n`; }
         else { if (availableMetrics.has('pAlt')) report += `Press Altitude : ${pAltDisp}\n`; }
 
-        if (availableMetrics.has('tempr')) report += `Ambient Temp     : ${formatReading(d.tempr, 'tempr', 1, isImperial, [' C', ' F'])}\n`;
-        if (availableMetrics.has('dewpt')) report += `Dew Point    : ${formatReading(d.dewpt, 'dewpt', 1, isImperial, [' C', ' F'])}\n`;
+        if (availableMetrics.has('tempr')) report += `Ambient Temp     : ${formatReading(d.tempr, 'tempr', 1, usys, [' C', ' F'])}\n`;
+        if (availableMetrics.has('dewpt')) report += `Dew Point    : ${formatReading(d.dewpt, 'dewpt', 1, usys, [' C', ' F'])}\n`;
         if (availableMetrics.has('windSpd')) report += `Wind Vector  : ${pointFixed(d.windDir, 0)} deg @ ${pointFixed(d.windSpd, 1)} kt\n`;
         if (availableMetrics.has('loadFactor')) report += `Load Factor  : ${pointFixed(d.loadFactor, 2)} g\n`;
-        if (availableMetrics.has('acVs')) report += `Vert Speed   : ${formatReading(d.acVs, 'acVs', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min'])}\n`;
-        if (availableMetrics.has('accZ')) report += `Vert Accel   : ${formatReading(d.accZ, 'accZ', 2, isImperial, [' m/s²', ' ft/s²'])}\n`;
+        if (availableMetrics.has('acVs')) report += `Vert Speed   : ${formatReading(d.acVs, 'acVs', unitConverted('acVs', usys) ? 0 : 1, usys, [' m/s', ' ft/min'])}\n`;
+        if (availableMetrics.has('accZ')) report += `Vert Accel   : ${formatReading(d.accZ, 'accZ', 2, usys, [' m/s²', ' ft/s²'])}\n`;
         if (availableMetrics.has('pitch') || availableMetrics.has('roll')) report += `Pitch / Roll : ${pointFixed(d.pitch, 1)} deg / ${pointFixed(d.roll, 1)} deg\n`;
         if (availableMetrics.has('driftAngle')) report += `Drift Angle  : ${pointFixed(d.driftAngle, 1)} deg\n`;
         if (availableMetrics.has('tas')) report += `True Airspd  : ${pointFixed(d.tas, 1)} kt\n`;
         if (availableMetrics.has('ias')) report += `Ind Airspd   : ${pointFixed(d.ias, 1)} kt\n`;
-        if (availableMetrics.has('vtWnd')) report += `Vert Wind    : ${formatReading(d.vtWnd, 'vtWnd', isImperial ? 0 : 1, isImperial, [' m/s', ' ft/min'])}\n`;
-        if (availableMetrics.has('dValue')) report += `D-Value      : ${formatReading(d.dValue, 'dValue', 0, isImperial, [' m', ' ft'])}\n`;
+        if (availableMetrics.has('vtWnd')) report += `Vert Wind    : ${formatReading(d.vtWnd, 'vtWnd', unitConverted('vtWnd', usys) ? 0 : 1, usys, [' m/s', ' ft/min'])}\n`;
+        if (availableMetrics.has('dValue')) report += `D-Value      : ${formatReading(d.dValue, 'dValue', 0, usys, [' m', ' ft'])}\n`;
 
         report += `=========================================\nGenerated by Mission Visualizer`;
 

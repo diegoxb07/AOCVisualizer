@@ -3,9 +3,9 @@
    Loaded as a classic (non-module) script; all parts share one global scope, in order. */
 
     function createDatasetConfig(metricKey, hidden = false) { 
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const def = METRIC_DEFS[metricKey]; 
-        let label = getMetricLabel(metricKey, isImp);
+        let label = getMetricLabel(metricKey, usys);
         return { 
             label: label, 
             data: [], 
@@ -102,7 +102,7 @@
         if (masterChartInstance) masterChartInstance.destroy(); Object.values(customCharts).forEach(c => c.destroy()); customCharts = {};
         if (typeof resetExtraGraphs === 'function') resetExtraGraphs();   // extra cards rebuild away with the layout
         const labelsTimeline = filteredData.map(d => `${d.time.slice(0,2)}:${d.time.slice(2,4)}:${d.time.slice(4)}`);
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
 
         masterChartInstance = new Chart(document.getElementById('parameterChart').getContext('2d'), { type: 'line', data: { labels: labelsTimeline, datasets: [] }, options: getBaseChartOptions('Master Scale Comparison', { enforceIntegers: false, minRange: 2, isMaster: true }), plugins: [markerPlugin] });
         buildCustomGraphMenu(MASTER_GRAPH_ID);
@@ -122,7 +122,7 @@
             
             const datasets = activeKeys.map(k => {
                 const ds = createDatasetConfig(k.key, k.hidden);
-                ds.data = filteredData.map(d => getConvertedVal(d[k.key], k.key, isImp));
+                ds.data = filteredData.map(d => getConvertedVal(d[k.key], k.key, usys));
                 return ds;
             });
 
@@ -134,12 +134,12 @@
             });
         };
         
-        buildSubChart('tempChart', [{key:'tempr'}, {key:'dewpt'}], `Temperature (${isImp ? '°F' : '°C'})`, { enforceIntegers: true, minRange: 5 });
+        buildSubChart('tempChart', [{key:'tempr'}, {key:'dewpt'}], `Temperature (${unitConverted('tempr', usys) ? '°F' : '°C'})`, { enforceIntegers: true, minRange: 5 });
         buildSubChart('navChart', [{key:'driftAngle', hidden:false}, {key:'th', hidden:true}, {key:'gTrack', hidden:true}], 'Angles (Deg)', { enforceIntegers: true, minRange: 10 });
         buildSubChart('attChart', [{key:'pitch'}, {key:'roll'}, {key:'alpha', hidden:true}, {key:'beta', hidden:true}], 'Flow Angles (°)', { enforceIntegers: true, minRange: 5 });
-        buildSubChart('altChart', [{key:'pAlt'}, {key:'gpsAlt', hidden:true}, {key:'dValue', hidden:true}, {key:'radAlt', hidden:true}], `Altitude Profile (${isImp ? 'ft' : 'm'})`, { enforceIntegers: true, minRange: 100 });
+        buildSubChart('altChart', [{key:'pAlt'}, {key:'gpsAlt', hidden:true}, {key:'dValue', hidden:true}, {key:'radAlt', hidden:true}], `Altitude Profile (${unitConverted('pAlt', usys) ? 'ft' : 'm'})`, { enforceIntegers: true, minRange: 100 });
         buildSubChart('tasChart', [{key:'tas'}, {key:'windSpd'}, {key:'ias'}], 'Speed Profiles (kt)', { enforceIntegers: true, minRange: 20 });
-        buildSubChart('vertWindChart', [{key:'vtWnd'}, {key:'acVs'}, {key:'loadFactor', hidden:true}, {key:'accZ', hidden:true}], `Vertical Speeds (${isImp ? 'ft/min' : 'm/s'})`, { enforceIntegers: false, minRange: isImp ? 400 : 2 });
+        buildSubChart('vertWindChart', [{key:'vtWnd'}, {key:'acVs'}, {key:'loadFactor', hidden:true}, {key:'accZ', hidden:true}], `Vertical Speeds (${unitConverted('vtWnd', usys) ? 'ft/min' : 'm/s'})`, { enforceIntegers: false, minRange: unitConverted('vtWnd', usys) ? 400 : 2 });
         buildSubChart('sfcChart', [{key:'sfcPr'}, {key:'pressure', hidden:true}], 'Pressure Profiles (mb)', { enforceIntegers: false, minRange: 1 });
         buildSubChart('thermoChart', [{key:'thetaE'}, {key:'mixRate', hidden:true}], 'Thermodynamics & Moisture', { enforceIntegers: false, minRange: 2 });
         buildDropdownMenus();
@@ -159,12 +159,12 @@
     }
 
     function toggleMetricInSubChart(chartId, metricKey) {
-        const isImp = !document.getElementById('toggleSI').checked;
+        const usys = unitSystem();
         const chart = customCharts[chartId]; const existIdx = chart.data.datasets.findIndex(ds => ds.metricKey === metricKey);
         if (existIdx > -1) chart.data.datasets.splice(existIdx, 1); 
         else { 
             const newDs = createDatasetConfig(metricKey); 
-            newDs.data = filteredData.map(d => getConvertedVal(d[metricKey], metricKey, isImp));
+            newDs.data = filteredData.map(d => getConvertedVal(d[metricKey], metricKey, usys));
             chart.data.datasets.push(newDs); 
         }
         chart.update('none'); buildDropdownMenus(); 

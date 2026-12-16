@@ -708,8 +708,8 @@ body.media-collapsed .float-panel { display: none !important; }
 #cmdTimelineGroup input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
 #timelineTimeDisplay { min-width: 97px; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; }
 .sticky-bottom-bar .cmd-group:not(#cmdTimelineGroup) button,
-.sticky-bottom-bar .cmd-group:not(#cmdTimelineGroup) select { height: 32px !important; padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; padding-left: 0.7rem !important; padding-right: 0.7rem !important; font-size: 10.5px !important; }
-.sticky-bottom-bar .cmd-group:not(#cmdTimelineGroup) select { max-width: 150px; text-overflow: ellipsis; }
+.sticky-bottom-bar .cmd-group:not(#cmdTimelineGroup) select:not(.units-select) { height: 32px !important; padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; padding-left: 0.7rem !important; padding-right: 0.7rem !important; font-size: 10.5px !important; }
+.sticky-bottom-bar .cmd-group:not(#cmdTimelineGroup) select:not(.units-select) { max-width: 150px; text-overflow: ellipsis; }
 /* filters come last in Settings, ruled off from the three selects above them */
 #cmdFiltersGroup { padding-top: 10px; border-top: 1px solid var(--border); }
 /* filters: compact columns. The PFD sub-option (GPS->Press Alt) is directly under Cockpit PFD
@@ -719,12 +719,9 @@ body.media-collapsed .float-panel { display: none !important; }
 .filter-col { display: flex; flex-direction: column; gap: 6px; }
 .filter-lbl { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; color: var(--accent); cursor: pointer; user-select: none; white-space: nowrap; }
 .filter-cb { accent-color: var(--accent); width: 12px; height: 12px; cursor: pointer; flex-shrink: 0; }
-/* units switch: on reads S.I, off reads imperial, and the text beside it names the one in use */
-.unit-switch-cb { appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 22px; height: 12px; margin: 0; border-radius: 6px; background: color-mix(in oklab, var(--text-muted) 45%, transparent); cursor: pointer; transition: background 0.15s; }
-.unit-switch-cb::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-.unit-switch-cb:checked { background: var(--accent); }
-.unit-switch-cb:checked::after { transform: translateX(10px); }
-.unit-switch-cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* compact units menu in settings and the mini playback bar */
+.units-select { font: inherit; font-weight: 600; color: var(--text); background-color: var(--panel-strip); border: 1px solid var(--border); border-radius: 4px; padding: 0 0 0 5px; padding-right: 16px !important; background-position: right 4px center; height: 20px; cursor: pointer; outline: none; }
+.units-select:focus-visible { border-color: var(--accent); }
 .filter-child { margin-left: 18px; position: relative; }
 /* Elbow connector: descends from just below the Cockpit PFD checkbox and turns right into the child
    checkbox. Starts below the parent row (top negative but small) so it never overlaps the PFD filter. */
@@ -874,7 +871,7 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: none; }
 .display-menu[open] .display-summary::after { content: "\25BE"; }
 .display-panel { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 10; display: flex; flex-direction: column; gap: 10px; width: max-content; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
 .display-panel .cmd-group { flex-direction: column; align-items: flex-start; gap: 4px; border-left: none; padding-left: 0; }
-.sticky-bottom-bar .display-panel .cmd-group:not(#cmdTimelineGroup) select { max-width: none; min-width: 200px; }
+.sticky-bottom-bar .display-panel .cmd-group:not(#cmdTimelineGroup) select:not(.units-select) { max-width: none; min-width: 200px; }
 
 /* the playback bar is a dark band: it re-scopes the color tokens, so every control in it, and the
    Settings menu it opens, takes light ink on dark fills */

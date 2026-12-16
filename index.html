@@ -34,7 +34,7 @@
          with no internet; only the recon-archive/satellite APIs need one.
          css/tailwind.css is COMPILED, not hand-written, regenerate after changing Tailwind
          classes in index.html or js/*.js:  npx tailwindcss@3 -i tailwind.input.css -o css/tailwind.css --minify -->
-    <link rel="stylesheet" href="css/tailwind.css?v=20261211s">
+    <link rel="stylesheet" href="css/tailwind.css?v=20261215a">
     <script src="lib/chart.umd.min.js"></script>
     <script src="lib/chartjs-plugin-zoom.min.js"></script>
     <script src="lib/three.min.js"></script>
@@ -45,7 +45,7 @@
     <!-- the interface font starts loading with the page, so text draws in it from the first frame -->
     <link rel="preload" href="lib/fonts/nunito-sans/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="lib/fonts/public-sans/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/app.css?v=20261211s">
+    <link rel="stylesheet" href="css/app.css?v=20261215a">
 </head>
 <body class="font-sans antialiased">
 
@@ -825,6 +825,7 @@
                 <li><b>Can't find a recent mission?</b> New missions can take up to a day to show up in the SEB archive, so upload the file yourself in the meantime.</li>
                 <li><b>Uploading a file (works offline):</b> drop a <b>.nc</b> file (for example <kbd>20221028H1_A.nc</kbd>) on the <b>or upload:</b> box. When the API is down, you'll see an "API Offline" banner over the archive controls with the upload box right next to it, labeled <b>Upload:</b>, and <b>Batch Load Flight Data</b> and <b>Pre-Cache Satellite Imagery</b> are greyed out in the menu bar. The app checks the API every 60 seconds and turns the archive back on as soon as the API responds.</li>
                 <li><b>Batch Load Flight Data</b> lets you download several missions at once in the background, and they're saved on this device so you can open any of them instantly from <b>Previously Loaded Missions</b>, even after reloading the page.</li>
+                <li><b>Storm names for your uploads:</b> a file you upload yourself shows its storm name next to the mission id in <b>Previously Loaded Missions</b>, just like an archive mission, even when you're offline.</li>
                 <li><b>Metrics Across Flights</b> finds which of your loaded flights recorded the highest or lowest value of a metric and draws a graph comparing them, and you can use it offline too.</li>
                 <li>When you open a different flight, the MMR video is unloaded and the overlays go back to their defaults: satellite off at 100% opacity, TDR layers cleared, both tabs closed, and Storm Track on.</li>
             </ul>
@@ -1012,37 +1013,37 @@
      whole page. Classic scripts, one shared global scope, load order matters. -->
     <!-- ?v= cache-buster: bump this token after editing any css/js so browsers (and the Codespaces
          port-preview) fetch the new files instead of a stale cached copy. -->
-    <script src="js/00-var-catalog.js?v=20261211s"></script>
-    <script src="js/01-state.js?v=20261211s"></script>
-    <script src="js/02-satellite.js?v=20261211s"></script>
-    <script src="js/03-metrics.js?v=20261211s"></script>
-    <script src="js/04-geo-measure.js?v=20261211s"></script>
-    <script src="js/05-interpolation.js?v=20261211s"></script>
-    <script src="js/06-ocr.js?v=20261211s"></script>
-    <script src="js/07-ui-controls.js?v=20261211s"></script>
-    <script src="js/07b-plane-models.js?v=20261211s"></script>
-    <script src="js/07c-terrain.js?v=20261211s"></script>
-    <script src="js/07d-tdr.js?v=20261211s"></script>
-    <script src="js/08-ocr-lock-export.js?v=20261211s"></script>
-    <script src="js/09-interaction.js?v=20261211s"></script>
-    <script src="js/10-point-analysis.js?v=20261211s"></script>
-    <script src="js/11-layout.js?v=20261211s"></script>
-    <script src="js/11c-float-panels.js?v=20261211s"></script>
-    <script src="js/11b-parser-core.js?v=20261211s"></script>
-    <script src="js/12-file-parsing.js?v=20261211s"></script>
-    <script src="js/12b-recon-archive.js?v=20261211s"></script>
-    <script src="js/13-charts-master.js?v=20261211s"></script>
-    <script src="js/14-filters-sync.js?v=20261211s"></script>
-    <script src="js/15-map-render.js?v=20261211s"></script>
-    <script src="js/16-pfd-hud.js?v=20261211s"></script>
-    <script src="js/17-charts.js?v=20261211s"></script>
-    <script src="js/18-engine.js?v=20261211s"></script>
-    <script src="js/18b-flight-search.js?v=20261211s"></script>
-    <script src="js/19-bootstrap.js?v=20261211s"></script>
-    <script src="js/20-ui-polish.js?v=20261211s"></script>
-    <script src="js/22-avi-convert.js?v=20261211s"></script>
+    <script src="js/00-var-catalog.js?v=20261215a"></script>
+    <script src="js/01-state.js?v=20261215a"></script>
+    <script src="js/02-satellite.js?v=20261215a"></script>
+    <script src="js/03-metrics.js?v=20261215a"></script>
+    <script src="js/04-geo-measure.js?v=20261215a"></script>
+    <script src="js/05-interpolation.js?v=20261215a"></script>
+    <script src="js/06-ocr.js?v=20261215a"></script>
+    <script src="js/07-ui-controls.js?v=20261215a"></script>
+    <script src="js/07b-plane-models.js?v=20261215a"></script>
+    <script src="js/07c-terrain.js?v=20261215a"></script>
+    <script src="js/07d-tdr.js?v=20261215a"></script>
+    <script src="js/08-ocr-lock-export.js?v=20261215a"></script>
+    <script src="js/09-interaction.js?v=20261215a"></script>
+    <script src="js/10-point-analysis.js?v=20261215a"></script>
+    <script src="js/11-layout.js?v=20261215a"></script>
+    <script src="js/11c-float-panels.js?v=20261215a"></script>
+    <script src="js/11b-parser-core.js?v=20261215a"></script>
+    <script src="js/12-file-parsing.js?v=20261215a"></script>
+    <script src="js/12b-recon-archive.js?v=20261215a"></script>
+    <script src="js/13-charts-master.js?v=20261215a"></script>
+    <script src="js/14-filters-sync.js?v=20261215a"></script>
+    <script src="js/15-map-render.js?v=20261215a"></script>
+    <script src="js/16-pfd-hud.js?v=20261215a"></script>
+    <script src="js/17-charts.js?v=20261215a"></script>
+    <script src="js/18-engine.js?v=20261215a"></script>
+    <script src="js/18b-flight-search.js?v=20261215a"></script>
+    <script src="js/19-bootstrap.js?v=20261215a"></script>
+    <script src="js/20-ui-polish.js?v=20261215a"></script>
+    <script src="js/22-avi-convert.js?v=20261215a"></script>
     <script src="lib/mp4-muxer.js"></script>
-    <script src="js/23-clip-render.js?v=20261211s"></script>
+    <script src="js/23-clip-render.js?v=20261215a"></script>
     <!-- Offline support: sw.js precaches the whole app (css/js/lib/fonts/data, OCR engine), so
          after one online visit the page loads and replays flights with no network
          (docs/CONNECTIVITY.md). Registered on 'load' so the first-visit precache download never

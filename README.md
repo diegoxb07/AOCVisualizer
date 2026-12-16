@@ -72,7 +72,7 @@ You can load a flight in two ways, and since both use the same parser, the map, 
 
 **From the archive** (needs the API online, which it usually is): pick a Year, Storm, and Flight in the **Load Mission** row and click **⤓ Load Flight + Storm Track**. You can also use the search box above the dropdowns, where typing a mission id loads it directly and typing a storm name finds that storm in every season. The app downloads and processes the mission's NetCDF along with the storm's best-track for its whole life, and the **↓ .nc** link lets you download the same file the app used. If the download is slow, the loading screen's "Tired of waiting?" bubble links to the mission's folder in the SEB archive, which opens in a new tab and stops the download here so you can download the file yourself and upload it, and its upload box does the same for a file you already have. Refreshing the page clears everything and gives you a fresh session.
 
-**Uploading it yourself** (works with the API offline): drop the `.nc` file, for example `20221028H1_A.nc`, on the "or upload:" box, which reads "Upload:" and moves next to the "API Offline" banner while the API is offline. A flight you upload yourself has no storm best-track.
+**Uploading it yourself** (works with the API offline): drop the `.nc` file, for example `20221028H1_A.nc`, on the "or upload:" box, which reads "Upload:" and moves next to the "API Offline" banner while the API is offline. A flight you upload yourself has no storm best-track, but it still gets its storm name in **Previously Loaded Missions** (for example `20240924N1_A · Helene (uploaded)`), from a list of every archive mission that comes with the app, so the name shows even offline. A mission too new for that list is looked up in the archive while the API is online, and the name is kept on your device.
 
 Either way, the mission goes into **Previously Loaded Missions**, so you can reopen it or switch between flights later, even after a refresh. When you open a different flight, the MMR video is unloaded and the overlays go back to their defaults: satellite off at 100% opacity, TDR layers cleared, both tabs closed, and Storm Track on.
 
@@ -233,6 +233,8 @@ The flight data, MMR video, storm best-track, TDR, and archive GOES imagery all 
 **MODIS / VIIRS (polar), fetched directly from NASA.** Imagery from NASA GIBS at `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi` (WMS GetMap, EPSG:4326, layer `{platform}_{band}`), with overpass times from NASA CMR at `https://cmr.earthdata.nasa.gov/search/granules.json` (short_name `MOD09` Terra, `MYD09` Aqua, `VNP09` Suomi-NPP, `VJ109` NOAA-20).
 
 **Basemap, terrain, and airfields (bundled, with a remote fallback).** Coastlines from Natural Earth, `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson`, and US states from `https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json`. Terrain comes from the ETOPO 0.5 degree grid, NOAA NCEI via CoastWatch ERDDAP (`etopo180`), baked into `data/etopo-heightmap.png`, and airfields from `data/airports.json`, which lists 1,486 fields.
+
+**Mission names for uploads (bundled).** `data/mission-names.json` lists every archive mission from 2013 on, one per line, with its storm name and flight date, built from the archive's storm lists. To add a mission the list doesn't have yet, add a line like `"20261214N1": {"storm": "Name", "date": "2026-12-14"},` in id order.
 
 
 ## Appendix: flight-level variables and sensors

@@ -998,6 +998,8 @@
                         preloadedMissions.set(m.missionId, { mission: { mission_id: m.missionId, storm_name: m.stormName }, isNc: m.isNc, uploaded: !!m.uploaded });
                 });
                 if (preloadedMissions.size) updatePreloadedSelect();
+                // uploads saved before they had a name pick one up now
+                (rq.result || []).forEach(m => { if (m.uploaded && !m.stormName) nameUploadedMission(m.missionId); });
             };
         } catch (e) {}
     });
@@ -1052,6 +1054,71 @@
         renderLoadedPickerPanel();
     }
 
+    // storm names for flights uploaded by hand. data/mission-names.json ships with the app (mission id
+    // to storm name and flight date, built from the archive's storm lists and added to by hand), so a
+    // name shows with no network. a mission missing from it is looked up in that year's archive storm
+    // lists while the api is online, and the answer is kept on this device.
+    const MISSION_NAME_CACHE_KEY = 'aocMissionNames';
+    let missionNamesDb = null;
+    const missionNameYearScans = new Map();   // year -> promise of { mission id: storm name } from the archive
+    function loadMissionNamesDb() {
+        if (!missionNamesDb) missionNamesDb = fetch('data/mission-names.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+        return missionNamesDb;
+    }
+    function missionNameKey(id) {
+        const m = /^(\d{8})([A-Za-z])(\d+)/.exec(id || '');
+        return m ? m[1] + m[2].toUpperCase() + m[3] : '';
+    }
+    function scanArchiveYearForNames(year) {
+        if (!missionNameYearScans.has(year)) missionNameYearScans.set(year, (async () => {
+            const names = {};
+            const storms = ((await reconApiJson('/v1/recon/' + year)) || {}).storms || [];
+            for (const s of storms) {
+                const data = await reconApiJson('/v1/recon/' + year + '/' + encodeURIComponent(s.storm_name)).catch(() => null);
+                ((data && data.missions) || []).forEach(x => { names[x.mission_id] = s.storm_name; });
+            }
+            return names;
+        })().catch(() => { missionNameYearScans.delete(year); return {}; }));
+        return missionNameYearScans.get(year);
+    }
+    async function lookupMissionName(id) {
+        const key = missionNameKey(id);
+        if (!key) return '';
+        const db = await loadMissionNamesDb();
+        if (db[key] && db[key].storm) return db[key].storm;
+        let cache = {};
+        try { cache = JSON.parse(localStorage.getItem(MISSION_NAME_CACHE_KEY) || '{}') || {}; } catch (e) {}
+        if (cache[key]) return cache[key];
+        if (typeof isReconApiDown === 'function' && isReconApiDown()) return '';
+        const name = (await scanArchiveYearForNames(key.slice(0, 4)))[key] || '';
+        if (name) { cache[key] = name; try { localStorage.setItem(MISSION_NAME_CACHE_KEY, JSON.stringify(cache)); } catch (e) {} }
+        return name;
+    }
+    // gives an uploaded flight its storm name once it is known: on its Previously Loaded row, in the
+    // stored record, and on the open flight's id, the way an archive load reads "id (Storm)"
+    function nameUploadedMission(id) {
+        lookupMissionName(id).then(name => {
+            const rec = preloadedMissions.get(id);
+            if (!name || !rec || !rec.mission || rec.mission.storm_name) return;
+            rec.mission.storm_name = name;
+            missionStoreReady.then(() => {
+                if (!missionDB) return;
+                try {
+                    const tx = missionDB.transaction(['missions', 'meta'], 'readwrite');
+                    const full = tx.objectStore('missions').get(id);
+                    full.onsuccess = () => { const r = full.result; if (r && r.mission) { r.mission.storm_name = name; tx.objectStore('missions').put(r, id); } };
+                    const meta = tx.objectStore('meta').get(id);
+                    meta.onsuccess = () => { const m = meta.result; if (m) { m.stormName = name; tx.objectStore('meta').put(m, id); } };
+                } catch (e) {}
+            });
+            updatePreloadedSelect();
+            if (flightMetaData && flightMetaData.id === id) {
+                flightMetaData.id = `${id} (${name})`;
+                if (typeof updateMissionHeader === 'function') updateMissionHeader();
+            }
+        });
+    }
+
     // A flight uploaded through the main drop zone joins the previously-loaded list exactly like
     // a preload-modal upload: keyed by base filename, saved on-device, no archive metadata.
     function registerUploadedFlight(fileName, parsed, isNc) {
@@ -1064,6 +1131,7 @@
             parsed, isNc, storm: null, uploaded: true
         });
         updatePreloadedSelect(id);   // the fresh upload reads as the picker's active row
+        nameUploadedMission(id);
     }
 
     // Puts the archive Year -> Storm -> Flight cascade back to blank (the year change handler
@@ -1400,6 +1468,7 @@
                         parsed, isNc, storm: null, uploaded: true
                     });
                     updatePreloadedSelect();
+                    nameUploadedMission(id);
                     ok++;
                 } catch (e) {
                     setModalStatus(`(${i + 1}/${list.length}) Could not preload ${f.name} (${e.message}).`);

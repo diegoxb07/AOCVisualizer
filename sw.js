@@ -84,6 +84,7 @@ const PRECACHE = [
     'data/airports.json',
     'data/cities.json',
     'data/etopo-heightmap.png',
+    'data/mission-names.json',
     'data/ne_50m_admin_0_countries.geojson',
     'data/us-states.json'
 ];

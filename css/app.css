@@ -716,6 +716,8 @@ body.media-collapsed .float-panel { display: none !important; }
 .filter-col { display: flex; flex-direction: column; gap: 6px; }
 .filter-lbl { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; color: var(--accent); cursor: pointer; user-select: none; white-space: nowrap; }
 .filter-cb { accent-color: var(--accent); width: 12px; height: 12px; cursor: pointer; flex-shrink: 0; }
+/* small note under a chart's title about variables that change faster than the 1 Hz data */
+.chart-rate-note { margin: -4px 0 4px; font-size: 10px; line-height: 1.3; color: var(--text-muted); }
 /* compact units menu in settings and the mini playback bar */
 .units-select { font: inherit; font-weight: 600; color: var(--text); background-color: var(--panel-strip); border: 1px solid var(--border); border-radius: 4px; padding: 0 0 0 5px; padding-right: 16px !important; background-position: right 4px center; height: 20px; cursor: pointer; outline: none; }
 .units-select:focus-visible { border-color: var(--accent); }

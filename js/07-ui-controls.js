@@ -108,6 +108,15 @@
         return unit ? unit.convert(val) : val;
     }
 
+    // the note for a chart or result showing these metrics, or '' when none of them changes faster
+    // than the 1 Hz data
+    function metricRateNote(keys) {
+        const rates = keys.map(k => METRIC_DEFS[k] && METRIC_DEFS[k].rate);
+        if (rates.includes('fst')) return '1 Hz data, so actual values may differ; see the FST file for more accurate values.';
+        if (rates.includes('1hz')) return '1 Hz data, so actual values may differ.';
+        return '';
+    }
+
     function getMetricLabel(key, sys) {
         const label = METRIC_DEFS[key].label;
         const unit = unitConversionFor(key, sys);

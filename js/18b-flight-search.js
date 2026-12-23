@@ -256,6 +256,9 @@
             }
         }
 
+        const note = $('fsRateNote');
+        if (note) { note.textContent = metricRateNote([key]); note.style.display = note.textContent ? '' : 'none'; }
+
         renderChart(ranked, key, usys, label);
         renderTable(ranked, missing, key, usys);
     }

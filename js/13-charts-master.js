@@ -125,6 +125,13 @@
         if (!wrapper) return;
 
         const hasData = !!chart && chart.data.datasets.length > 0;
+        let note = wrapper.previousElementSibling;
+        if (!note || !note.classList.contains('chart-rate-note')) {
+            note = document.createElement('p'); note.className = 'chart-rate-note';
+            wrapper.parentNode.insertBefore(note, wrapper);
+        }
+        note.textContent = hasData ? metricRateNote(chart.data.datasets.map(ds => ds.metricKey)) : '';
+        note.classList.toggle('hidden', !note.textContent);
         if (hasData) {
             wrapper.classList.remove('hidden');
             wrapper.classList.add('block');

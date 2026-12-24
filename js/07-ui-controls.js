@@ -111,10 +111,7 @@
     // the note for a chart or result showing these metrics, or '' when none of them changes faster
     // than the 1 Hz data
     function metricRateNote(keys) {
-        const rates = keys.map(k => METRIC_DEFS[k] && METRIC_DEFS[k].rate);
-        if (rates.includes('fst')) return '1 Hz data, so actual values may differ; see the FST file for more accurate values.';
-        if (rates.includes('1hz')) return '1 Hz data, so actual values may differ.';
-        return '';
+        return keys.some(k => METRIC_DEFS[k] && METRIC_DEFS[k].fast) ? '1 Hz data, so actual values may differ.' : '';
     }
 
     function getMetricLabel(key, sys) {

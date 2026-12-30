@@ -42,34 +42,43 @@
 
     function resetChartScale(chartId) { const c = (chartId === 'masterChart') ? masterChartInstance : (customCharts[chartId] || (typeof extraMasterCharts !== 'undefined' ? extraMasterCharts[chartId] : null)); if (c) { try { c.resetZoom(); } catch(e){} c.draw(); } }
 
-    document.getElementById('measureShapeSelect').addEventListener('change', (e) => { measureShape = e.target.value; measurePointsGeo = []; liveMouseGeo = null; if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]); });
+    document.getElementById('measureShapeSelect').addEventListener('change', (e) => { measureShape = e.target.value; measurePointsGeo = []; liveMouseGeo = null; updateMeasureUI(); if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]); });
 
     function updateMeasureUI() {
         const hasPoints = measurePointsGeo.length > 0 || drawnShapes.length > 0; 
         const showPopout = isMeasuring || hasPoints;
+        document.getElementById('measureBtn').classList.toggle('measuring', isMeasuring);
         document.getElementById('measureGroup').style.display = showPopout ? 'flex' : 'none';
         document.getElementById('measureShapeSelect').style.display = isMeasuring ? 'inline-block' : 'none';
         const stopBtn = document.getElementById('stopMeasureBtn'); if (stopBtn) stopBtn.style.display = isMeasuring ? 'inline-block' : 'none';
         document.getElementById('clearMeasureBtn').style.display = hasPoints ? 'inline-block' : 'none';
+        canvas.style.cursor = isMeasuring ? 'crosshair' : '';
         const hintEl = document.getElementById('measureHint');
-        if (isMeasuring) {
-            hintEl.textContent = measureShape === 'polygon' ? '✓ to finish' : 'click two points';
-            hintEl.style.display = hintEl.textContent ? 'inline-block' : 'none';
-        } else if (drawnShapes.length > 0) {
-            hintEl.textContent = 'drag to move · Clear to delete';
-            hintEl.style.display = 'inline-block';
-        } else {
-            hintEl.style.display = 'none';
-        }
+        hintEl.textContent = isMeasuring ? measureHintText() : (drawnShapes.length > 0 ? 'Drag a shape to move it' : '');
+        hintEl.style.display = hintEl.textContent ? 'block' : 'none';
+    }
+    // the next step for the picked shape, from how many points are down
+    function measureHintText() {
+        const n = measurePointsGeo.length;
+        if (filteredData.length === 0) return 'Load a flight to start measuring';
+        if (measureShape === 'line') return n ? 'Click the end point' : 'Click the start point';
+        if (measureShape === 'circle') return n ? 'Click the edge' : 'Click the center';
+        if (measureShape === 'rectangle') return n ? 'Click the opposite corner' : 'Click one corner';
+        if (n < 2) return n ? 'Click the next point' : 'Click to add points around the area';
+        return n === 2 ? 'Keep adding points, or press Enter to keep the line' : 'Click the first point, double-click, or press Enter to finish';
     }
 
-    // The header button only starts (or toggles) measuring and keeps its "Measure" face; the
-    // popout's red Stop Measuring button is the stop control.
+    // The header button only starts (or toggles) measuring and keeps its "Measure" label,
+    // turning black while the tool is on; the popout's red Stop Measuring button is the stop control.
     function stopMeasuringState() {
-        commitActivePolygon();  // keep a finished (3+ pt) polygon; discard an unfinished stub
+        commitActivePolygon();  // keeps a shape with two or more points and drops a lone first point
         isMeasuring = false; liveMouseGeo = null; hoveredShapeIndex = -1;
         updateMeasureUI();
     }
+
+    // Ends the shape from a click, double-click, or Enter. the time lets the double-click handler
+    // tell the tail of this gesture from a fresh double-click on the map.
+    function finishMeasureShape() { stopMeasuringState(); measureFinishedAt = performance.now(); }
 
     document.getElementById('measureBtn').addEventListener('click', () => {
         const wasMeasuring = isMeasuring;
@@ -87,7 +96,7 @@
 
     document.getElementById('clearMeasureBtn').addEventListener('click', () => {
         measurePointsGeo = []; drawnShapes = []; 
-        isDraggingShape = false; draggingShapeIndex = -1; hoveredShapeIndex = -1; measureButtons = [];
+        isDraggingShape = false; draggingShapeIndex = -1; hoveredShapeIndex = -1;
         updateMeasureUI(); 
         if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]); 
     });
@@ -222,6 +231,8 @@
     }
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && isMeasuring) { stopMeasuringState(); if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]); return; }
+        // the default is prevented so Enter cannot also press the focused Measure button
+        if (e.key === 'Enter' && isMeasuring && measurePointsGeo.length >= 2 && e.target.tagName !== 'INPUT') { e.preventDefault(); finishMeasureShape(); renderMapEngineFrame(currentIdx, filteredData[currentIdx]); return; }
         if (!filteredData || filteredData.length === 0) return; if (e.target.tagName === 'INPUT' && (e.target.type === 'text' || e.target.type === 'number')) return;
         // Space = play/pause. Skipped when a button/select/checkbox has focus, space already
         // activates those natively and hijacking it would double-fire (a focused range slider is
@@ -283,13 +294,7 @@
         const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         const geo = screenToGeo(e.clientX, e.clientY);
 
-        // On-canvas ✓ button takes priority (finish the active shape). Deletion is via the Clear button.
-        const btn = measureButtonAt(mx, my);
-        if (btn) {
-            if (btn.kind === 'finish') { stopMeasuringState(); }  // commits the polygon AND exits measure mode
-            measureClickHandled = true;
-            updateMeasureUI(); if (filteredData.length > 0) renderMapEngineFrame(currentIdx, filteredData[currentIdx]); return;
-        }
+        measureClickHandled = false;
 
         // TDR cross-section picking (js/07d-tdr.js): while armed, mousedown only starts a map
         // pan; the point is placed on mouseup when the mouse did not drag. The auto-centered view
@@ -301,12 +306,14 @@
         }
 
         if (isMeasuring) {
-            if (measureShape === 'polygon') {
+            // a right-click (or control-click) stops measuring in the contextmenu handler and adds no point
+            if (e.button !== 0 || e.ctrlKey || filteredData.length === 0) return;
+            const last = measurePointsGeo[measurePointsGeo.length - 1];
+            if (measureClosesAt(mx, my)) { finishMeasureShape(); measureClickHandled = true; }
+            // a second press on the last point, as in a double-click, adds nothing
+            else if (!last || measurePxFrom(last, mx, my) > 4) {
                 measurePointsGeo.push(geo);
-            } else if (measureShape === 'circle' || measureShape === 'rectangle') {
-                if (measurePointsGeo.length === 0) measurePointsGeo = [geo];
-                else if (measurePointsGeo.length === 1) measurePointsGeo.push(geo);
-                else measurePointsGeo[1] = geo;  // already 2 points: re-aim the edge/corner; ✓ confirms
+                if (measureShape !== 'polygon' && measurePointsGeo.length === 2) { finishMeasureShape(); measureClickHandled = true; }
             }
             updateMeasureUI(); renderMapEngineFrame(currentIdx, filteredData[currentIdx]); return;
         }
@@ -335,13 +342,13 @@
                 if (shp) shp.points = shp.points.map(p => ({lat: p.lat + dLat, lon: p.lon + dLon}));
                 lastDragGeo = geo; renderMapEngineFrame(currentIdx, filteredData[currentIdx]); return;
             } else if (drawnShapes.length > 0 && !isDraggingMap) {
-                const overBtn = measureButtonAt(mx, my);
-                const hit = overBtn ? -1 : shapeIndexAtGeo(geo);
-                canvas.style.cursor = overBtn ? 'pointer' : (hit >= 0 ? 'move' : 'grab');
+                const hit = shapeIndexAtGeo(geo);
+                canvas.style.cursor = hit >= 0 ? 'move' : 'grab';
                 if (hit !== hoveredShapeIndex) { hoveredShapeIndex = hit; renderMapEngineFrame(currentIdx, filteredData[currentIdx]); }
             }
         }
-        if (isMeasuring && (measurePointsGeo.length > 0 || drawnShapes.length > 0)) { liveMouseGeo = geo; renderMapEngineFrame(currentIdx, filteredData[currentIdx]); }
+        if (isMeasuring) canvas.style.cursor = measureClosesAt(mx, my) ? 'pointer' : 'crosshair';
+        if (isMeasuring && measurePointsGeo.length > 0) { liveMouseGeo = geo; renderMapEngineFrame(currentIdx, filteredData[currentIdx]); }
         if (isDraggingMap) {
             disengageFollowAircraft(); mapOffsetX = e.clientX - dragStartX; mapOffsetY = e.clientY - dragStartY; bgNeedsUpdate = true;
             // Peak distance from the press point: a to-and-fro pan ends near its start, so the
@@ -380,13 +387,13 @@
     // Deliberate ways to STOP measuring entirely: right-click, the Stop button, or the Esc key.
     canvas.addEventListener('contextmenu', (e) => { if (isMeasuring) { e.preventDefault(); stopMeasuringState(); if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]); } });
     canvas.addEventListener('dblclick', (e) => {
-        // While measuring, a double-click finishes the current polygon (3+ pts) and exits measure mode so it can be dragged.
-        if (isMeasuring && measureShape === 'polygon' && measurePointsGeo.length > 2) {
-            stopMeasuringState();
+        // While measuring, a double-click ends the polygon at that point, or the line when it has two.
+        if (isMeasuring && measureShape === 'polygon' && measurePointsGeo.length >= 2) {
+            finishMeasureShape();
             if (filteredData.length > 0 && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]);
             return;
         }
-        if (!isMeasuring) resetMapView();
+        if (!isMeasuring && performance.now() - measureFinishedAt > 500) resetMapView();
     });
     
     canvas.addEventListener('wheel', (e) => {

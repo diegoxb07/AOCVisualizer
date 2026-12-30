@@ -60,17 +60,12 @@
         const label = document.getElementById('autosyncLabel'); label.classList.add('show'); setTimeout(() => { label.classList.remove('show'); }, 4000);
     }
 
-    // the mission id in the map header's corner, the tab title, and the share button, which needs a
-    // mission id. an archive load's id ends with the storm as "(NAME)", which the corner drops.
+    // the tab title and the share button, which needs a mission id. an archive load's id ends with
+    // the storm as "(NAME)", which the tab title drops.
     function updateMissionHeader() {
-        const sub = document.getElementById('missionSubline');
-        if (sub) {
-            const rawId = (flightMetaData.id && flightMetaData.id !== 'Unknown') ? flightMetaData.id : '';
-            const idPart = rawId.replace(/\s*\([^)]*\)\s*$/, '');
-            sub.textContent = idPart;
-            sub.classList.toggle('hidden', !idPart);
-            document.title = (idPart ? idPart + ' · ' : '') + 'AOC Mission Visualizer';
-        }
+        const rawId = (flightMetaData.id && flightMetaData.id !== 'Unknown') ? flightMetaData.id : '';
+        const idPart = rawId.replace(/\s*\([^)]*\)\s*$/, '');
+        document.title = (idPart ? idPart + ' · ' : '') + 'AOC Mission Visualizer';
         const shareBtn = document.getElementById('shareLinkBtn');
         if (shareBtn) shareBtn.disabled = !shareMissionId();
     }

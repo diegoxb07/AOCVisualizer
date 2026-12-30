@@ -80,4 +80,4 @@
     // OCR mispick cannot abruptly ruin an alignment that was consistently good.
     let pendingSyncBase = null, pendingSyncCount = 0;
     let isDraggingShape = false, lastDragGeo = null;
-    let draggingShapeIndex = -1, hoveredShapeIndex = -1, measureButtons = [], measureClickHandled = false;
+    let draggingShapeIndex = -1, hoveredShapeIndex = -1, measureClickHandled = false, measureFinishedAt = -Infinity;

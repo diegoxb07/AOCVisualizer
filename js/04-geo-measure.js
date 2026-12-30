@@ -50,18 +50,55 @@
         }
         return -1;
     }
-    // Hit-test the on-canvas ✓/✕ buttons (positions are in canvas/CSS pixels).
-    function measureButtonAt(mx, my) {
-        for (const b of measureButtons) { if (Math.hypot(mx - b.sx, my - b.sy) <= b.r) return b; }
-        return null;
+    // Screen distance in pixels between a geo point and a position inside the canvas.
+    function measurePxFrom(p, mx, my) {
+        return Math.hypot(getX(p.lon) * mapScale + mapOffsetX - mx, getY(p.lat) * mapScale + mapOffsetY - my);
     }
+    // True when a click here would close the polygon being drawn, which takes three points and a
+    // position on or near the first one.
+    function measureClosesAt(mx, my) {
+        return measureShape === 'polygon' && measurePointsGeo.length >= 3 && measurePxFrom(measurePointsGeo[0], mx, my) <= 10;
+    }
+    // Keeps the shape being drawn once it has two points. a line is stored as a two-point polygon.
     function commitActivePolygon() {
-        if (measureShape === 'polygon' && measurePointsGeo.length >= 2) {
-            drawnShapes.push({ type: 'polygon', points: [...measurePointsGeo] });
-        } else if ((measureShape === 'circle' || measureShape === 'rectangle') && measurePointsGeo.length >= 2) {
-            drawnShapes.push({ type: measureShape, points: [measurePointsGeo[0], measurePointsGeo[1]] });
+        if (measurePointsGeo.length >= 2) {
+            const twoPoint = measureShape === 'circle' || measureShape === 'rectangle';
+            drawnShapes.push({ type: twoPoint ? measureShape : 'polygon', points: twoPoint ? measurePointsGeo.slice(0, 2) : [...measurePointsGeo] });
         }
         measurePointsGeo = []; liveMouseGeo = null;
+    }
+
+    // Area inside a ring of points on the sphere, in square nautical miles.
+    function polygonAreaNM2(pts) {
+        const rad = Math.PI / 180; let sum = 0;
+        pts.forEach((p, i) => {
+            const q = pts[(i + 1) % pts.length];
+            sum += (q.lon - p.lon) * rad * (2 + Math.sin(p.lat * rad) + Math.sin(q.lat * rad));
+        });
+        return Math.abs(sum) * EARTH_RADIUS_NM * EARTH_RADIUS_NM / 2;
+    }
+    // Readout rows for a finished shape as [name, value]. the first two stay on the map and the rest
+    // join them on hover.
+    function measureRows(type, pts) {
+        const num = v => v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const nm = v => num(v) + ' NM', nm2 = v => num(v) + ' NM²';
+        const dist = (a, b) => getDistanceNM(a.lat, a.lon, b.lat, b.lon);
+        const lats = pts.map(p => p.lat), lons = pts.map(p => p.lon);
+        const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lons), east = Math.max(...lons);
+        const width = getDistanceNM(south, west, south, east), height = getDistanceNM(south, west, north, west);
+        const size = `${num(width)} × ${nm(height)}`;
+        if (type === 'circle') {
+            const r = dist(pts[0], pts[1]);
+            return [['Radius', nm(r)], ['Area', nm2(Math.PI * r * r)], ['Diameter', nm(2 * r)]];
+        }
+        if (type === 'rectangle') return [['Size', size], ['Area', nm2(width * height)], ['Diagonal', nm(dist(pts[0], pts[1]))]];
+        if (pts.length === 2) return [['Length', nm(dist(pts[0], pts[1]))]];
+        let around = 0, widest = 0;
+        pts.forEach((p, i) => {
+            around += dist(p, pts[(i + 1) % pts.length]);
+            for (let j = i + 1; j < pts.length; j++) widest = Math.max(widest, dist(p, pts[j]));
+        });
+        return [['Area', nm2(polygonAreaNM2(pts))], ['Perimeter', nm(around)], ['Size', size], ['Widest', nm(widest)]];
     }
 
     function getDistanceNM(lat1, lon1, lat2, lon2) {

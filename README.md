@@ -102,7 +102,7 @@ In the **Settings** menu at the right end of the bottom bar, you can pick the **
 
 With hurricane wind field coloring, the barbs (and the track, in that mode) stay black until the flight-level data records hurricane-force winds, and from 64 kt up the color steps through the Saffir-Simpson categories, so a track that's black all the way means the aircraft never measured hurricane-force winds.
 
-Click **Measure** in the 2D map header to draw a polygon, circle, or rectangle and get its distance and area, much like the tool the FDs have on the MMR. **Mark Point** in the bottom bar drops a marker at the aircraft's current position, and clicking that marker on the 2D map opens a point analysis you can download.
+Click **Measure** in the 2D map header to draw a line, polygon, circle, or rectangle and get its distance and area, much like the tool the FDs have on the MMR. A line, circle, or rectangle takes two clicks, a polygon ends when you click its first point, double-click, or press Enter, and the measurements stay on the map under each shape. **Mark Point** in the bottom bar drops a marker at the aircraft's current position, and clicking that marker on the 2D map opens a point analysis you can download.
 
 ### TDR
 

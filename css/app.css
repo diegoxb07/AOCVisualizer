@@ -348,9 +348,8 @@ html.pref-tracker-3d #measureCluster { display: none; }
    the point-analysis report, cross-section info, and the help guide). */
 body { -webkit-user-select: none; user-select: none; }
 input, textarea, .modal-card { -webkit-user-select: text; user-select: text; }
-/* Copyable data stays selectable for sharing: the mission subline, the archive status line, and the
-   playback clock. */
-#missionSubline, #reconArchiveStatus, #timelineTimeDisplay { -webkit-user-select: text; user-select: text; }
+/* Copyable data stays selectable for sharing: the archive status line and the playback clock. */
+#reconArchiveStatus, #timelineTimeDisplay { -webkit-user-select: text; user-select: text; }
 
 /* sticks to the top of the viewport while the charts scroll under it */
 .sticky-media-bar { position: sticky; top: 0; z-index: 1000; background-color: var(--bg); padding: 10px 0 28px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
@@ -853,6 +852,22 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: none; }
 /* media players: a thin padding ring, which is also the grab area for floating them */
 #mapPanel, #videoPanel { padding: 8px; }
 #mapHeader, #videoHeader { margin-bottom: 6px; }
+/* one height and one type style for every button and menu on the media players, with the width
+   following the label. display is left alone, since the scripts show and hide these inline. */
+.media-btn { flex: none; height: 24px; padding: 0 8px; border-radius: 3px; font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: normal; text-transform: none; white-space: nowrap; }
+.media-btn.media-btn-icon { width: 24px; padding: 0; }
+.map-controls { letter-spacing: normal; text-transform: none; }
+.map-controls > label { height: 24px; }
+/* Measure turns black with light text while the tool is on. both colors switch in one step, so the
+   label stays readable throughout. */
+#measureBtn { transition: none; }
+#measureBtn.measuring, #measureBtn.measuring:hover { background-color: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Measure popup: a row of controls over one line saying what to click next. the hint wraps to the
+   controls' width, so a longer step never widens the popup. */
+#measureGroup { flex-direction: column; align-items: stretch; gap: 5px; min-width: 150px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+#measureGroup .measure-row { display: flex; align-items: center; gap: 6px; }
+#measureHint { width: 0; min-width: 100%; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: normal; color: var(--text-muted); }
 
 /* charts as a ruled table: shared borders, a title row per chart, no gaps between cells */
 #chartGrid { gap: 0; }
@@ -913,11 +928,11 @@ body.flight-loading #mainContainer .bg-panel:has(> [id^="title-"]) > :not([id^="
 #mainContainer .bg-panel:has(> .create-graph-box:not(.hidden)) > .create-graph-box { margin: 0; min-height: 130px; }
 
 /* manual time fields beside the MMR sync dropdown, shown only in Manual Time Input mode */
-.manual-time-fields { display: none; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.manual-time-fields { display: none; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .manual-time-fields.show { display: flex; }
-.mt-field { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
-#manualTimeFields input { width: 84px; padding: 5px 6px; font-size: 13px; }
-.mt-note { font-size: 11px; color: var(--text-faint); }
+.mt-field { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 400; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+#manualTimeFields input { width: 64px; height: 24px; padding: 0 4px; font-size: 12px; letter-spacing: normal; }
+.mt-note { font-size: 10px; color: var(--text-faint); }
 
 /* short uppercase labels over the TDR section's leg, layer, and cross-section rows */
 .tdr-section-label { margin-top: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }

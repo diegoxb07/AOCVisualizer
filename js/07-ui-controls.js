@@ -271,7 +271,7 @@
     // along the track to the playback time and spun each frame (animate3D). _stormNowLabel caches
     // the disc's drawn category so its texture is only rebuilt when the interpolated intensity
     // crosses a category boundary.
-    let stormNowDisc3D = null, stormNowArms3D = null, _stormNowLabel = '';
+    let stormNowDisc3D = null, stormNowArms3D = null, stormNowRing3D = null, _stormNowLabel = '';
     let _stormSymTex = {};
     // The symbols lie flat on the map and are read from a low camera, so they sample at a grazing
     // angle, which is what smears them. Anisotropy is the setting that addresses that; trilinear
@@ -380,11 +380,55 @@
     const _stormQYaw = new THREE.Quaternion(), _stormQTilt = new THREE.Quaternion(), _stormQSpin = new THREE.Quaternion();
     const _stormNowAt = new THREE.Vector3();   // the estimated-center marker's current world position
     const STORM_RIBBON_OPACITY = 0.55;   // the ribbon reads through; the symbols stay solid
-    // One height for the whole layer. renderOrder stacks it and none of it writes depth, so a
-    // vertical gap buys nothing and costs alignment: the symbols scale with camera distance, so
-    // close in a fixed gap is large against them and reads as parallax between the ring and the
-    // symbol it marks.
+    // Clearance of the whole layer above the drawn ground, or above the sea over water. renderOrder
+    // stacks the pieces and none of them write depth, so they need no gaps between each other.
     const STORM_LAYER_Y = 0.05;
+    const STORM_ROW_STEP = 0.3;     // longest gap between ribbon rows, finer than the terrain mesh
+    // The terrain mesh's own height at a scene point, read from its triangles so it matches what is
+    // drawn between the grid points. 0 (sea level) off the mesh or before the terrain loads.
+    let _stormGround = null;   // { pos, n }: the mesh's vertices, n x n in rows from south to north
+    function drawnGroundY(x, z) {
+        const g = _stormGround; if (!g) return 0;
+        const pos = g.pos, n = g.n, last = n * n - 1;
+        const x0 = pos.getX(0), z0 = pos.getZ(0);
+        const fx = (x - x0) / (pos.getX(last) - x0) * (n - 1), fz = (z - z0) / (pos.getZ(last) - z0) * (n - 1);
+        if (!(fx >= 0 && fz >= 0 && fx <= n - 1 && fz <= n - 1)) return 0;
+        const ix = Math.min(n - 2, Math.floor(fx)), iz = Math.min(n - 2, Math.floor(fz)), tx = fx - ix, tz = fz - iz, a = iz * n + ix;
+        const yb = pos.getY(a + 1), yc = pos.getY(a + n);
+        if (tx + tz <= 1) { const ya = pos.getY(a); return ya + (yb - ya) * tx + (yc - ya) * tz; }
+        const yd = pos.getY(a + n + 1);
+        return yd + (yc - yd) * (1 - tx) + (yb - yd) * (1 - tz);
+    }
+    // Highest ground, or the sea, across a ribbon row: the middle, both edges and halfway to each.
+    // (ax, az) is the unit direction across the ribbon.
+    function stormRowY(p, ax, az, half) {
+        let m = 0;
+        for (let i = -2; i <= 2; i++) m = Math.max(m, drawnGroundY(p.x + ax * half * i / 2, p.z + az * half * i / 2));
+        return m + STORM_LAYER_Y;
+    }
+    // Highest ground, or the sea, under a whole symbol of size k, on rings STORM_ROW_STEP apart at most.
+    function stormSymbolY(x, z, k) {
+        const rad = k * 0.42;   // the arms reach 0.40 of the symbol's width from its center
+        let m = Math.max(0, drawnGroundY(x, z));
+        const rings = Math.max(2, Math.ceil(rad / STORM_ROW_STEP));
+        for (let i = 1; i <= rings; i++) {
+            const d = rad * i / rings, n = 8 * i;
+            for (let j = 0; j < n; j++) m = Math.max(m, drawnGroundY(x + d * Math.cos(j / n * 2 * Math.PI), z + d * Math.sin(j / n * 2 * Math.PI)));
+        }
+        return m + STORM_LAYER_Y;
+    }
+    // The live symbol's ring, on the same 256 grid as the disc: the 2D map's blue just inside the
+    // disc's edge, with a thin dark edge that keeps it clear over the ocean. On its own quad so the
+    // disc's category tint never reaches it.
+    function stormRingTex() {
+        if (_stormSymTex.__ring) return _stormSymTex.__ring;
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+        const c = cv.getContext('2d');
+        c.strokeStyle = '#0b1220'; c.lineWidth = 4; c.beginPath(); c.arc(128, 128, 69, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = '#38bdf8'; c.lineWidth = 15; c.beginPath(); c.arc(128, 128, 60, 0, Math.PI * 2); c.stroke();
+        _stormSymTex.__ring = stormTexFrom(cv);
+        return _stormSymTex.__ring;
+    }
     function reset3DView() {
         if (!threeDInitialized || !controls3D) return;
         if (planeGroup3D) { settleControls3D(); followAircraft3D = true; controls3D.target.copy(planeGroup3D.position); }
@@ -493,18 +537,21 @@
                 for (let i = 0; i < _stormSyms.length; i++) {
                     const s = _stormSyms[i], k = Math.min(STORM_SYM_MAX_K, (cp.distanceTo(s.at) || 1) * STORM_SYM_SCALE);
                     s.mesh.scale.set(k, 1, k);
-                    // lift with size and tilt so the tipped lower edge stays above the sea surface
-                    s.mesh.position.y = STORM_LAYER_Y + (k / 2) * Math.sin(STORM_SYM_TILT);
+                    // lift with size and tilt so the tipped lower edge stays above the ground
+                    s.mesh.position.y = stormSymbolY(s.at.x, s.at.z, k) + (k / 2) * Math.sin(STORM_SYM_TILT);
                     _stormQYaw.setFromAxisAngle(_stormAxisY, Math.atan2(cp.x - s.at.x, cp.z - s.at.z));
                     s.mesh.quaternion.copy(_stormQYaw).multiply(_stormQTilt);
                 }
                 for (let i = 0; i < _stormStrips.length; i++) {
                     // each row across the strip takes the width for its own distance, so the ribbon is
-                    // one even width on screen and the two halves of a leg meet at the same width
+                    // one even width on screen and the two halves of a leg meet at the same width. the row
+                    // is set above the highest ground across that width.
                     const s = _stormStrips[i], pos = s.mesh.geometry.attributes.position;
                     for (let r = 0; r < s.rows.length; r++) {
                         const half = (cp.distanceTo(s.rows[r]) || 1) * STORM_RIBBON_SCALE / 2;
                         pos.setX(r * 2, -half); pos.setX(r * 2 + 1, half);
+                        const y = stormRowY(s.rows[r], s.ax, s.az, half);
+                        pos.setY(r * 2, y); pos.setY(r * 2 + 1, y);
                     }
                     pos.needsUpdate = true;
                 }
@@ -516,19 +563,23 @@
                 const showNow = !!(est && showStormTrack);
                 if (stormNowDisc3D) stormNowDisc3D.visible = showNow;
                 if (stormNowArms3D) stormNowArms3D.visible = showNow && est.windKt >= 34;
+                if (stormNowRing3D) stormNowRing3D.visible = showNow;
                 if (showNow && stormNowDisc3D) {
                     const c = get3DCoord(est.lon, est.lat, 0);
                     const lbl = stormCatLabel(est.windKt);
                     if (lbl !== _stormNowLabel) { stormNowDisc3D.material.map = stormSymbolTex(lbl || ' '); stormNowDisc3D.material.needsUpdate = true; _stormNowLabel = lbl; }
                     const nowCol = stormWindColor(est.windKt);
                     stormNowDisc3D.material.color.set(nowCol); stormNowArms3D.material.color.set(nowCol);
-                    _stormNowAt.set(c.x, STORM_LAYER_Y, c.z);
+                    _stormNowAt.set(c.x, STORM_LAYER_Y + Math.max(0, drawnGroundY(c.x, c.z)), c.z);
                     const k = Math.min(STORM_SYM_MAX_K, (cp.distanceTo(_stormNowAt) || 1) * STORM_SYM_SCALE);
-                    const yy = STORM_LAYER_Y + (k / 2) * Math.sin(STORM_SYM_TILT);
+                    const yy = stormSymbolY(c.x, c.z, k) + (k / 2) * Math.sin(STORM_SYM_TILT);
                     _stormQYaw.setFromAxisAngle(_stormAxisY, Math.atan2(cp.x - c.x, cp.z - c.z));
                     stormNowDisc3D.position.set(c.x, yy, c.z);
                     stormNowDisc3D.scale.set(k, 1, k);
                     stormNowDisc3D.quaternion.copy(_stormQYaw).multiply(_stormQTilt);
+                    stormNowRing3D.position.copy(stormNowDisc3D.position);
+                    stormNowRing3D.scale.copy(stormNowDisc3D.scale);
+                    stormNowRing3D.quaternion.copy(stormNowDisc3D.quaternion);
                     if (stormNowArms3D.visible) {
                         stormNowArms3D.position.set(c.x, yy, c.z);
                         stormNowArms3D.scale.set(k, 1, k);
@@ -607,7 +658,7 @@
     let _stateLabels = [];      // { mesh, mat, rings, bbox } flat US state names, lying on the basemap
     let _stateLabelIdx = -1;    // index into _stateLabels of the state under the plane, -1 = none
     let _stormSyms = [];        // { mesh, at } storm fix symbols, held to one screen size by camera distance
-    let _stormStrips = [];      // { mesh, rows } storm ribbon legs; rows = world point of each row across the strip
+    let _stormStrips = [];      // { mesh, rows, ax, az } storm ribbon legs; rows = world point of each row, (ax, az) = unit direction across
     let followAircraft3D = true;   // the 3D twin of followAircraft2D: update3DFrame only re-centers while it is set
     let _reframeRealScale = false;   // set when the plane is (re)built with real-scale on; consumed once the plane is positioned (update3DFrame)
     const PLANE_REAL_LEN_M = { p3: 35.61, giv: 26.90 };
@@ -962,7 +1013,15 @@
         });
         // relief-shaded terrain surface from the bundled ETOPO grid (js/07c-terrain.js), so land is
         // drawn at real height. null until the grid loads, while the flat coastline map above renders.
-        if (typeof buildTerrainMesh3D === 'function') { const terrainMesh = buildTerrainMesh3D(); if (terrainMesh) threeMapGroup.add(terrainMesh); }
+        _stormGround = null;
+        if (typeof buildTerrainMesh3D === 'function') {
+            const terrainMesh = buildTerrainMesh3D();
+            if (terrainMesh) {
+                threeMapGroup.add(terrainMesh);
+                const pos = terrainMesh.children[0].geometry.attributes.position;
+                _stormGround = { pos, n: Math.round(Math.sqrt(pos.count)) };
+            }
+        }
         if(filteredData.length > 0) {
             // densify each 1 Hz segment with the same uniform catmull-rom the plane center follows
             // (getInterpolatedRow), so the 3D track curves through turns and climbs like the plane.
@@ -984,14 +1043,14 @@
             }
             threeMapGroup.add(flightTrackLine3D(pathPts, colors));
         }
-        // Storm best-track overlay (js/12b-recon-archive.js), same points as the 2D layer, flattened to
-        // sea level (get3DCoord's altitude term stays 0) since it spans the storm's whole life, not the
+        // Storm best-track overlay (js/12b-recon-archive.js), same points as the 2D layer, laid
+        // just above the ground (stormRowY, stormSymbolY) since it spans the storm's whole life, not the
         // flight's altitude profile.
-        stormNowDisc3D = null; stormNowArms3D = null;
+        stormNowDisc3D = null; stormNowArms3D = null; stormNowRing3D = null;
         if (showStormTrack && stormTrackPoints.length > 1) {
             const stormPts = [];
-            stormTrackPoints.forEach(p => stormPts.push(get3DCoord(p.lon, p.lat, 0)));
-            // flat dashed ribbon laid on the sea surface, intensity-colored like the 2D layer. Each
+            stormTrackPoints.forEach(p => { const c = get3DCoord(p.lon, p.lat, 0); c.y = STORM_LAYER_Y + Math.max(0, drawnGroundY(c.x, c.z)); stormPts.push(c); });
+            // flat dashed ribbon laid over the sea and the ground, intensity-colored like the 2D layer. Each
             // fix-to-fix leg (shortened to leave the gap) is two strips, one per end fix, so a leg
             // that crosses a category boundary carries both colors and changes at its midpoint.
             // Ribbon and symbols are built at unit width and scaled by camera distance each frame
@@ -1006,23 +1065,24 @@
                 const yaw = Math.atan2(dx, dz);
                 const ux = dx / full, uz = dz / full;   // unit along the leg, matching the strip's +z
                 const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+                const segs = Math.max(6, Math.ceil(legLen / 2 / STORM_ROW_STEP));
                 for (let h = 0; h < 2; h++) {
-                    const geo = new THREE.PlaneGeometry(1, legLen / 2, 1, 6);
+                    const geo = new THREE.PlaneGeometry(1, legLen / 2, 1, segs);
                     geo.rotateX(-Math.PI / 2);   // lay the strip flat; its length axis runs along z
                     const strip = new THREE.Mesh(geo,
                         new THREE.MeshBasicMaterial({ color: new THREE.Color(stormWindColor(stormTrackPoints[i + h].windKt)), transparent: true, opacity: STORM_RIBBON_OPACITY, side: THREE.DoubleSide, depthWrite: false }));
                     const off = (h ? 0.25 : -0.25) * legLen;   // the half nearer the fix it is colored by
-                    strip.position.set(mx + ux * off, STORM_LAYER_Y, mz + uz * off);
+                    strip.position.set(mx + ux * off, 0, mz + uz * off);   // the rows carry the height (animate3D)
                     strip.rotation.y = yaw;
                     strip.renderOrder = 1;   // symbols draw after the ribbon, whatever the camera angle
                     threeMapGroup.add(strip);
                     strip.frustumCulled = false;   // the width is rewritten each frame, past the built bounds
                     const rows = [];
-                    for (let r = 0; r <= 6; r++) {
-                        const z = geo.attributes.position.getZ(r * 2);
-                        rows.push(new THREE.Vector3(strip.position.x + ux * z, STORM_LAYER_Y, strip.position.z + uz * z));
+                    for (let r = 0; r <= segs; r++) {
+                        const z = geo.attributes.position.getZ(r * 2), px = strip.position.x + ux * z, pz = strip.position.z + uz * z;
+                        rows.push(new THREE.Vector3(px, STORM_LAYER_Y + Math.max(0, drawnGroundY(px, pz)), pz));
                     }
-                    _stormStrips.push({ mesh: strip, rows });
+                    _stormStrips.push({ mesh: strip, rows, ax: uz, az: -ux });
                 }
             }
             // flat cyclone symbol at each fix with its category printed on it
@@ -1036,7 +1096,7 @@
                     armGeo.rotateX(-Math.PI / 2);
                     const arms = new THREE.Mesh(armGeo,
                         new THREE.MeshBasicMaterial({ map: stormArmsTex(), color: col3, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-                    arms.position.copy(stormPts[i]); arms.position.y = STORM_LAYER_Y;
+                    arms.position.copy(stormPts[i]);
                     arms.renderOrder = 2;
                     threeMapGroup.add(arms);
                     _stormSyms.push({ mesh: arms, at: arms.position.clone() });
@@ -1045,14 +1105,14 @@
                 geo.rotateX(-Math.PI / 2);
                 const sym = new THREE.Mesh(geo,
                     new THREE.MeshBasicMaterial({ map: stormSymbolTex(stormCatLabel(p.windKt)), color: col3, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-                sym.position.copy(stormPts[i]); sym.position.y = STORM_LAYER_Y;
+                sym.position.copy(stormPts[i]);
                 sym.renderOrder = 3;
                 threeMapGroup.add(sym);
                 _stormSyms.push({ mesh: sym, at: sym.position.clone() });
             });
             // Estimated-current-center marker: one cyclone symbol (disc + spiral arms) moved along
             // the track to the playback time each frame and spun cyclonically (animate3D). Built
-            // once, hidden until placed; drawn above the static fixes (disc 4, arms 3.5) so it reads
+            // once, hidden until placed; drawn above the static fixes (arms 3.5, disc 4, ring 5) so it reads
             // as the live element. Color and category are set per frame from the interpolated wind.
             const nowArmGeo = new THREE.PlaneGeometry(1, 1); nowArmGeo.rotateX(-Math.PI / 2);
             stormNowArms3D = new THREE.Mesh(nowArmGeo, new THREE.MeshBasicMaterial({ map: stormArmsTex(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
@@ -1060,6 +1120,9 @@
             const nowDiscGeo = new THREE.PlaneGeometry(1, 1); nowDiscGeo.rotateX(-Math.PI / 2);
             stormNowDisc3D = new THREE.Mesh(nowDiscGeo, new THREE.MeshBasicMaterial({ map: stormSymbolTex(' '), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
             stormNowDisc3D.renderOrder = 4; stormNowDisc3D.visible = false; threeMapGroup.add(stormNowDisc3D);
+            const nowRingGeo = new THREE.PlaneGeometry(1, 1); nowRingGeo.rotateX(-Math.PI / 2);
+            stormNowRing3D = new THREE.Mesh(nowRingGeo, new THREE.MeshBasicMaterial({ map: stormRingTex(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+            stormNowRing3D.renderOrder = 5; stormNowRing3D.visible = false; threeMapGroup.add(stormNowRing3D);
             _stormNowLabel = ' ';
         }
         sync3DMarkers();

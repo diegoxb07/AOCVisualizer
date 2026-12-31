@@ -71,6 +71,13 @@
         const leftW = Math.max(32, Math.floor(w * 0.18)), rightW = Math.max(32, Math.floor(w * 0.18)), vsiW = Math.max(8, Math.floor(w * 0.05)), rightX = w - rightW - vsiW, vsiX = w - vsiW, botY = h - Math.max(26, Math.floor(h * 0.14));
         const fSize = w > 200 ? 12 : 9, fSizeLg = w > 200 ? 13 : 10, bugH = w > 200 ? 24 : 18;
         const pitchRatio = h / 50, spdPxPerKt = h / 80, hdgPxPerDeg = w / 71;
+        // the docked display is 112 to 138px wide, too narrow for the full-size text spacing, so there
+        // every readout is measured and takes the largest font that fits its box. fitFont sets the font,
+        // stepping down from px by halves to 6 at the least.
+        const small = w <= 200;
+        const fitFont = (text, maxW, px, weight, family) => {
+            for (; ; px -= 0.5) { ctx.font = weight + px + 'px ' + family; if (px <= 6 || ctx.measureText(text).width <= maxW) return px; }
+        };
 
         ctx.save(); ctx.rect(leftW, 0, w - leftW - rightW - vsiW, botY); ctx.clip();
         ctx.translate(cx, cy); if (hasAttitude) { ctx.rotate(-roll * Math.PI / 180); ctx.translate(0, pitch * pitchRatio); }
@@ -127,16 +134,20 @@
         // Wind data box over the horizon's lower-left (the G1000's wind display):
         // arrow shows where the wind is blowing in the nose-up frame, digits are speed.
         if (availableMetrics.has('windSpd') && d.windSpd !== null && d.windDir !== null && hdg !== null) {
-            const bx = leftW + 5, bw = 56 * k, bh = 24 * k, by = botY - bh - 5;
+            const windText = d.windSpd.toFixed(0) + 'KT';
+            const bx = leftW + (small ? 3 : 5), bh = 24 * k, by = botY - bh - 5, textX = bx + (small ? 13 : 22 * k);
+            let bw = 56 * k;
+            if (small) { fitFont(windText, rightX - 4 - textX, fSize, 'bold ', 'monospace'); bw = textX - bx + ctx.measureText(windText).width + 2; }
+            const windFont = small ? ctx.font : 'bold ' + fSize + 'px monospace';
             ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx, by, bw, bh);
-            ctx.save(); ctx.translate(bx + 12 * k, by + bh / 2);
+            ctx.save(); ctx.translate(bx + (small ? 6.5 : 12 * k), by + bh / 2);
             ctx.rotate((d.windDir + 180 - hdg) * Math.PI / 180);
             ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.moveTo(0, 7 * k); ctx.lineTo(0, -3 * k); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(0, -8 * k); ctx.lineTo(-3.5 * k, -2 * k); ctx.lineTo(3.5 * k, -2 * k); ctx.closePath(); ctx.fill();
             ctx.restore();
-            ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + fSize + 'px monospace';
-            ctx.fillText(d.windSpd.toFixed(0) + 'KT', bx + 22 * k, by + bh / 2);
+            ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = windFont;
+            ctx.fillText(windText, textX, by + bh / 2);
         }
 
         ctx.save(); ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - w*0.16, cy); ctx.lineTo(cx - w*0.06, cy); ctx.lineTo(cx, cy + w*0.04); ctx.lineTo(cx + w*0.06, cy); ctx.lineTo(cx + w*0.16, cy); ctx.stroke(); ctx.fillStyle = '#facc15'; ctx.fillRect(cx - 2, cy - 2, 4, 4); ctx.restore();
@@ -147,6 +158,7 @@
             let startSpd = Math.floor((spd - (cy / spdPxPerKt)) / 10) * 10; let endSpd = Math.ceil((spd + (cy / spdPxPerKt)) / 10) * 10;
             for (let s = startSpd; s <= endSpd; s += 10) { if (s < 0) continue; let y = cy - (s - spd) * spdPxPerKt; ctx.beginPath(); ctx.moveTo(leftW - 8, y); ctx.lineTo(leftW, y); ctx.stroke(); if (s % 20 === 0) ctx.fillText(s, leftW - 10, y); }
         }
+        if (small) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, leftW - 0.5, fSize + 6); }   // the scale passes under its label
         ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = 'bold ' + (fSize) + 'px sans-serif'; ctx.fillText(iasVal !== null ? 'IAS' : 'TAS', leftW / 2, 4); ctx.restore();
         
         ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(4, cy - bugH/2, leftW - 4, bugH); ctx.strokeRect(4, cy - bugH/2, leftW - 4, bugH); ctx.fillStyle = spd !== null ? '#fff' : '#888'; ctx.textAlign = 'center'; ctx.font = 'bold ' + fSizeLg + 'px monospace'; ctx.fillText(spd !== null ? spd.toFixed(0) : '---', leftW / 2 + 2, cy + 1);
@@ -156,21 +168,26 @@
         ctx.save(); ctx.rect(rightX, 0, rightW, botY); ctx.clip(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = fSize + 'px monospace';
         if (alt !== null) {
             let startAlt = Math.floor((alt - (cy / altPxPerUnit)) / altStep) * altStep; let endAlt = Math.ceil((alt + (cy / altPxPerUnit)) / altStep) * altStep;
-            for (let a = startAlt; a <= endAlt; a += altStep) { let y = cy - (a - alt) * altPxPerUnit; ctx.beginPath(); ctx.moveTo(rightX, y); ctx.lineTo(rightX + 8, y); ctx.stroke(); if (a % altMajorStep === 0) ctx.fillText(a, rightX + 12, y); }
+            const tick = small ? 4 : 8, numX = rightX + (small ? 6 : 12);
+            if (small) fitFont(String(endAlt), rightW - 7, fSize, '', 'monospace');
+            for (let a = startAlt; a <= endAlt; a += altStep) { let y = cy - (a - alt) * altPxPerUnit; ctx.beginPath(); ctx.moveTo(rightX, y); ctx.lineTo(rightX + tick, y); ctx.stroke(); if (a % altMajorStep === 0) ctx.fillText(a, numX, y); }
         }
-        ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = 'bold ' + (fSize) + 'px sans-serif'; ctx.fillText(altUnit, rightX + rightW / 2, 4);
         // small source tag under the unit, naming which altitude the tape is actually showing
         const altSrc = useGps ? (mGpsAlt !== null ? 'GPS' : (mPAlt !== null ? 'PRESS' : (mRadAlt !== null ? 'RAD' : ''))) : (mPAlt !== null ? 'PRESS' : (mGpsAlt !== null ? 'GPS' : (mRadAlt !== null ? 'RAD' : '')));
+        if (small) { ctx.fillStyle = '#000'; ctx.fillRect(rightX + 0.5, 0, rightW, altSrc ? fSize + 14 : fSize + 6); }
+        ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = 'bold ' + (fSize) + 'px sans-serif'; ctx.fillText(altUnit, rightX + rightW / 2, 4);
         if (altSrc) { ctx.font = 'bold ' + Math.max(7, fSize - 4) + 'px sans-serif'; ctx.fillStyle = 'rgba(56,189,248,0.75)'; ctx.fillText(altSrc, rightX + rightW / 2, 5 + fSize); }
         ctx.restore();
         
-        ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.strokeRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.fillStyle = alt !== null ? '#fff' : '#888'; ctx.textAlign = 'center'; ctx.font = 'bold ' + fSizeLg + 'px monospace'; ctx.fillText(alt !== null ? alt.toFixed(0) : '---', rightX + rightW / 2 - 2, cy + 1);
+        if (small) { ctx.fillStyle = '#000'; ctx.fillRect(rightX, cy - bugH / 2 - 1, rightW, bugH + 2); }   // covers scale digits beside the box
+        ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.strokeRect(rightX, cy - bugH/2, rightW - 4, bugH); ctx.fillStyle = alt !== null ? '#fff' : '#888'; ctx.textAlign = 'center'; ctx.font = 'bold ' + fSizeLg + 'px monospace'; if (small && alt !== null) fitFont(alt.toFixed(0), rightW - 7, fSizeLg, 'bold ', 'monospace'); ctx.fillText(alt !== null ? alt.toFixed(0) : '---', rightX + rightW / 2 - 2, cy + 1);
 
         // Radar-altimeter readout under the altitude box when low (like the G1000's RA on approach)
         if (availableMetrics.has('radAlt') && mRadAlt !== null && mRadAlt / 0.3048 < 2500) {
             const raVal = altFt ? mRadAlt / 0.3048 : mRadAlt;
-            ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(rightX, cy + bugH / 2 + 3, rightW - 4, 14 * k);
+            ctx.fillStyle = small ? '#000' : 'rgba(0,0,0,0.75)'; ctx.fillRect(rightX, cy + bugH / 2 + 3, small ? rightW : rightW - 4, 14 * k);
             ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold ' + Math.max(8, fSize - 2) + 'px monospace';
+            if (small) fitFont('RA ' + raVal.toFixed(0), rightW - 5, 8, 'bold ', 'monospace');
             ctx.fillText('RA ' + raVal.toFixed(0), rightX + (rightW - 4) / 2, cy + bugH / 2 + 3 + 7 * k);
         }
 
@@ -209,24 +226,33 @@
         }
         ctx.restore();
         
-        ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(centerHdgX - 22, botY, 44, bugH); ctx.strokeRect(centerHdgX - 22, botY, 44, bugH); ctx.fillStyle = hdg !== null ? '#fff' : '#888'; ctx.font = 'bold ' + fSizeLg + 'px monospace';
+        ctx.font = 'bold ' + fSizeLg + 'px monospace';
+        const hdgHalf = small ? ctx.measureText('000°').width / 2 + 2 : 22;
+        ctx.fillStyle = '#000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(centerHdgX - hdgHalf, botY, hdgHalf * 2, bugH); ctx.strokeRect(centerHdgX - hdgHalf, botY, hdgHalf * 2, bugH); ctx.fillStyle = hdg !== null ? '#fff' : '#888';
         ctx.fillText(hdg !== null ? ((hdg % 360 + 360) % 360).toFixed(0) + '°' : '---', centerHdgX, botY + 4);
 
         // G1000-style data strips in the bottom corners: OAT + GS on the left, TAS (+IAS) on the right.
-        const cornerF = Math.max(8, fSize - 1), pad = 4, half = (h - botY) / 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, botY, leftW, h - botY); ctx.fillRect(rightX, botY, rightW + vsiW, h - botY);
-        ctx.font = 'bold ' + cornerF + 'px monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const half = (h - botY) / 2;
+        // small: the left values reach past the speed tape to the heading box, on a solid strip the
+        // heading scale passes under, and the unit is left off
+        const pad = small ? 2 : 4, leftMax = centerHdgX - hdgHalf - 1;
+        const cornerF = small ? fitFont('OAT-00°', leftMax - pad - 3, 8, 'bold ', 'monospace') : Math.max(8, fSize - 1);
+        ctx.font = 'bold ' + cornerF + 'px monospace';
+        const valX = small ? ctx.measureText('OAT').width + 2 : cornerF * 2.6, kt = small ? '' : 'KT';
+        const leftEnd = small ? Math.min(leftMax, Math.max(leftW, pad + valX + ctx.measureText('-00°').width + 1)) : leftW;
+        ctx.fillStyle = small ? '#000' : 'rgba(0,0,0,0.6)'; ctx.fillRect(0, botY, leftEnd, h - botY); ctx.fillRect(rightX, botY, rightW + vsiW, h - botY);
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
         const oat = d.tempr !== null ? (unitConverted('tempr', usys) ? d.tempr * 9 / 5 + 32 : d.tempr).toFixed(0) + '°' : '---';
         ctx.fillStyle = '#38bdf8'; ctx.fillText('OAT', pad, botY + half * 0.7);
-        ctx.fillStyle = '#fff'; ctx.fillText(oat, pad + cornerF * 2.6, botY + half * 0.7);
+        ctx.fillStyle = '#fff'; ctx.fillText(oat, pad + valX, botY + half * 0.7);
         const gs = pfdGroundSpeedKt();
         ctx.fillStyle = '#38bdf8'; ctx.fillText('GS', pad, botY + half * 1.6);
-        ctx.fillStyle = '#9aa1ad'; ctx.fillText(gs !== null ? gs.toFixed(0) + 'KT' : '---', pad + cornerF * 2.6, botY + half * 1.6);
+        ctx.fillStyle = '#9aa1ad'; ctx.fillText(gs !== null ? gs.toFixed(0) + kt : '---', pad + valX, botY + half * 1.6);
         ctx.fillStyle = '#38bdf8'; ctx.fillText('TAS', rightX + pad, botY + half * 0.7);
-        ctx.fillStyle = '#fff'; ctx.fillText(d.tas !== null ? d.tas.toFixed(0) + 'KT' : '---', rightX + pad + cornerF * 2.6, botY + half * 0.7);
+        ctx.fillStyle = '#fff'; ctx.fillText(d.tas !== null ? d.tas.toFixed(0) + kt : '---', rightX + pad + valX, botY + half * 0.7);
         if (iasVal !== null) {
             ctx.fillStyle = '#38bdf8'; ctx.fillText('IAS', rightX + pad, botY + half * 1.6);
-            ctx.fillStyle = '#fff'; ctx.fillText(iasVal.toFixed(0) + 'KT', rightX + pad + cornerF * 2.6, botY + half * 1.6);
+            ctx.fillStyle = '#fff'; ctx.fillText(iasVal.toFixed(0) + kt, rightX + pad + valX, botY + half * 1.6);
         }
     }
 

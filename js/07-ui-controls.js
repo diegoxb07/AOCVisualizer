@@ -308,6 +308,61 @@
         return _stormSymTex.__arms;
     }
 
+    // The flight track at a set width on screen. Browsers draw every WebGL line 1 px wide whatever
+    // LineBasicMaterial.linewidth asks for, so each segment is a camera-facing quad instead. The quads
+    // are instances that read their two ends from one shared list of points, so the track takes no
+    // more memory than the thin line did.
+    const TRACK_3D_PX = 3;
+    function flightTrackLine3D(pts, colors) {
+        const xyz = new Float32Array(pts.length * 3);
+        pts.forEach((p, i) => { xyz[i * 3] = p.x; xyz[i * 3 + 1] = p.y; xyz[i * 3 + 2] = p.z; });
+        const geo = new THREE.InstancedBufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
+        geo.setIndex([0, 2, 1, 2, 3, 1]);
+        const pb = new THREE.InstancedInterleavedBuffer(xyz, 3, 1), cb = new THREE.InstancedInterleavedBuffer(new Float32Array(colors), 3, 1);
+        geo.setAttribute('segA', new THREE.InterleavedBufferAttribute(pb, 3, 0));
+        geo.setAttribute('segB', new THREE.InterleavedBufferAttribute(pb, 3, 3));
+        geo.setAttribute('colA', new THREE.InterleavedBufferAttribute(cb, 3, 0));
+        geo.setAttribute('colB', new THREE.InterleavedBufferAttribute(cb, 3, 3));
+        geo.instanceCount = Math.max(0, pts.length - 1);
+        const size = new THREE.Vector2(), res = { value: size }, px = { value: TRACK_3D_PX };
+        const line = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+            uniforms: { res, px }, side: THREE.DoubleSide,
+            vertexShader: `
+                #include <common>
+                #include <logdepthbuf_pars_vertex>
+                attribute vec3 segA; attribute vec3 segB; attribute vec3 colA; attribute vec3 colB;
+                uniform vec2 res; uniform float px; varying vec3 vCol;
+                void main() {
+                    vec4 a = modelViewMatrix * vec4(segA, 1.0), b = modelViewMatrix * vec4(segB, 1.0);
+                    float near = -0.01;   // an end behind the camera is pulled up to just in front of it
+                    if (a.z > near && b.z < near) a = mix(b, a, (near - b.z) / (a.z - b.z));
+                    else if (b.z > near && a.z < near) b = mix(a, b, (near - a.z) / (b.z - a.z));
+                    vec4 ca = projectionMatrix * a, cb = projectionMatrix * b;
+                    vec2 dir = (cb.xy / cb.w - ca.xy / ca.w) * res;
+                    dir = length(dir) > 0.0001 ? normalize(dir) : vec2(1.0, 0.0);
+                    vec4 c = position.x < 0.5 ? ca : cb;
+                    // half a pixel of overlap at each end closes the seam where segments turn
+                    vec2 off = vec2(-dir.y, dir.x) * position.y * px + dir * (position.x < 0.5 ? -0.5 : 0.5);
+                    c.xy += off / res * c.w;
+                    vCol = position.x < 0.5 ? colA : colB;
+                    gl_Position = c;
+                    #include <logdepthbuf_vertex>
+                }`,
+            fragmentShader: `
+                #include <common>
+                #include <logdepthbuf_pars_fragment>
+                varying vec3 vCol;
+                void main() {
+                    #include <logdepthbuf_fragment>
+                    gl_FragColor = vec4(vCol, 1.0);
+                }`
+        }));
+        line.frustumCulled = false;
+        line.onBeforeRender = (r) => { r.getDrawingBufferSize(size); px.value = TRACK_3D_PX * r.getPixelRatio(); };
+        return line;
+    }
+
     // Home camera offset from the aircraft (the orbit target): close enough that the airframe
     // fills the view on open. The per-frame follow keeps whatever offset the user orbits to;
     // reset3DView() snaps back to this one.
@@ -444,8 +499,14 @@
                     s.mesh.quaternion.copy(_stormQYaw).multiply(_stormQTilt);
                 }
                 for (let i = 0; i < _stormStrips.length; i++) {
-                    const s = _stormStrips[i], k = (cp.distanceTo(s.at) || 1) * STORM_RIBBON_SCALE;
-                    s.mesh.scale.set(k, 1, 1);   // width only; the leg keeps the length it was built at
+                    // each row across the strip takes the width for its own distance, so the ribbon is
+                    // one even width on screen and the two halves of a leg meet at the same width
+                    const s = _stormStrips[i], pos = s.mesh.geometry.attributes.position;
+                    for (let r = 0; r < s.rows.length; r++) {
+                        const half = (cp.distanceTo(s.rows[r]) || 1) * STORM_RIBBON_SCALE / 2;
+                        pos.setX(r * 2, -half); pos.setX(r * 2 + 1, half);
+                    }
+                    pos.needsUpdate = true;
                 }
                 // Estimated storm center now (interpStormCenter, via updateStormNowMarker): one
                 // cyclone symbol moved smoothly along the track to the playback time, its arms spun
@@ -546,7 +607,7 @@
     let _stateLabels = [];      // { mesh, mat, rings, bbox } flat US state names, lying on the basemap
     let _stateLabelIdx = -1;    // index into _stateLabels of the state under the plane, -1 = none
     let _stormSyms = [];        // { mesh, at } storm fix symbols, held to one screen size by camera distance
-    let _stormStrips = [];      // { mesh, at } storm ribbon legs, width held the same way
+    let _stormStrips = [];      // { mesh, rows } storm ribbon legs; rows = world point of each row across the strip
     let followAircraft3D = true;   // the 3D twin of followAircraft2D: update3DFrame only re-centers while it is set
     let _reframeRealScale = false;   // set when the plane is (re)built with real-scale on; consumed once the plane is positioned (update3DFrame)
     const PLANE_REAL_LEN_M = { p3: 35.61, giv: 26.90 };
@@ -921,8 +982,7 @@
                     colors.push(c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t);
                 }
             }
-            const pathGeom = new THREE.BufferGeometry().setFromPoints(pathPts); pathGeom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-            const trackMat = new THREE.LineBasicMaterial({ vertexColors: true, linewidth: 3 }); const coloredTrack3D = new THREE.Line(pathGeom, trackMat); threeMapGroup.add(coloredTrack3D);
+            threeMapGroup.add(flightTrackLine3D(pathPts, colors));
         }
         // Storm best-track overlay (js/12b-recon-archive.js), same points as the 2D layer, flattened to
         // sea level (get3DCoord's altitude term stays 0) since it spans the storm's whole life, not the
@@ -947,7 +1007,7 @@
                 const ux = dx / full, uz = dz / full;   // unit along the leg, matching the strip's +z
                 const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
                 for (let h = 0; h < 2; h++) {
-                    const geo = new THREE.PlaneGeometry(1, legLen / 2);
+                    const geo = new THREE.PlaneGeometry(1, legLen / 2, 1, 6);
                     geo.rotateX(-Math.PI / 2);   // lay the strip flat; its length axis runs along z
                     const strip = new THREE.Mesh(geo,
                         new THREE.MeshBasicMaterial({ color: new THREE.Color(stormWindColor(stormTrackPoints[i + h].windKt)), transparent: true, opacity: STORM_RIBBON_OPACITY, side: THREE.DoubleSide, depthWrite: false }));
@@ -956,7 +1016,13 @@
                     strip.rotation.y = yaw;
                     strip.renderOrder = 1;   // symbols draw after the ribbon, whatever the camera angle
                     threeMapGroup.add(strip);
-                    _stormStrips.push({ mesh: strip, at: strip.position.clone() });
+                    strip.frustumCulled = false;   // the width is rewritten each frame, past the built bounds
+                    const rows = [];
+                    for (let r = 0; r <= 6; r++) {
+                        const z = geo.attributes.position.getZ(r * 2);
+                        rows.push(new THREE.Vector3(strip.position.x + ux * z, STORM_LAYER_Y, strip.position.z + uz * z));
+                    }
+                    _stormStrips.push({ mesh: strip, rows });
                 }
             }
             // flat cyclone symbol at each fix with its category printed on it
@@ -1489,6 +1555,7 @@
         gpsContainer.classList.toggle('child-off', !e.target.checked);
         if (!e.target.checked) document.getElementById('toggleGpsAlt').checked = false;
         if (filteredData.length > 0) { const pfd = document.getElementById('pfdOverlay'); pfd.style.display = e.target.checked ? 'block' : 'none'; resizeCanvasLayout(); updateVisualComponents(currentIdx); }
+        if (typeof fitSatColorLegend === 'function') fitSatColorLegend();   // the satellite color bar makes room for the display
     });
 
     // Metric HUD and Pitch HUD (3D) in Settings: a class on the map panel hides each box (css/app.css),

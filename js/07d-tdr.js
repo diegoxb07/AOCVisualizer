@@ -1272,7 +1272,7 @@
         if (ab) {
             ab.disabled = !in2d;
             ab.textContent = tdrSliceArm ? 'Cancel Cross-Section' : 'Draw a Cross-Section';
-            ab.title = in2d ? 'Click two points on the 2D map to draw a vertical cross-section of the radar'
+            ab.title = in2d ? 'Click a start and end point on the 2D map to draw a vertical cross-section of the radar'
                             : 'Draw a cross-section (only 2D)';
         }
         const or = document.getElementById('tdrOpacityRow');
@@ -1304,7 +1304,7 @@
         if (!tdrSliceArm || !geo) return false;
         if (!tdrRevealedAt(geo)) {
             setTdrSliceHint('The radar hasn\'t scanned that spot yet, so play further into the leg or pick a point inside the radar you can see.');
-            setTimeout(() => { if (tdrSliceArm) setTdrSliceHint('Click two points to draw a cross-section, and drag to move the map.'); }, 3500);
+            setTimeout(() => { if (tdrSliceArm) setTdrSliceHint('Click a start and end point. Hold click to drag the map around.'); }, 3500);
             return true;   // consumed; the pick stays armed
         }
         if (tdrSliceArm === 1) {
@@ -1366,9 +1366,40 @@
             .then(sl => { if (gen !== tdrGeneration) return; setTdrSliceHint(''); showTdrSliceModal(sl); })
             .catch(() => {
                 if (gen !== tdrGeneration) return;
-                setTdrSliceHint('Cross-section failed; pick two points inside the radar footprint.');
+                setTdrSliceHint('Cross-section failed; pick a start and end point inside the radar footprint.');
                 setTimeout(() => { if (gen === tdrGeneration && !tdrSliceArm) setTdrSliceHint(''); }, 4000);
             });
+    }
+    // Round tick values covering 0..max, about n of them (steps of 1, 2 or 5 times a power of ten).
+    function tdrNiceTicks(min, max, n) {
+        const raw = (max - min) / n || 1, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw * 0.99);
+        const out = [];
+        for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + step * 1e-6; v += step) out.push(+v.toFixed(6));
+        return out;
+    }
+    // The cross-section's height and distance scales, their gridlines, and the color key. Grid cells
+    // are centered on their level, so the plot runs half a cell past the first and last one.
+    function drawTdrSliceScales(sl, lenKm) {
+        const el = id => document.getElementById(id);
+        const yBox = el('tdrSliceY'), xBox = el('tdrSliceX'), grid = el('tdrSliceGrid'), key = el('tdrSliceKey');
+        if (!yBox || !xBox || !grid || !key) return;
+        const place = (arr) => {
+            const n = arr.length, d = n > 1 ? (arr[n - 1] - arr[0]) / (n - 1) : 1;
+            return v => (v - arr[0] + d / 2) / (d * n) * 100;
+        };
+        const yAt = place(sl.y), xAt = place(sl.x), inside = p => p > 0.5 && p < 99.5;
+        const yT = tdrNiceTicks(Math.max(0, sl.y[0]), sl.y[sl.y.length - 1], 6).map(v => [v, yAt(v)]);
+        const xT = tdrNiceTicks(0, lenKm, 8).map(v => [v, xAt(sl.x[0] + v * Math.sign(sl.x[sl.x.length - 1] - sl.x[0] || 1))]);
+        yBox.innerHTML = yT.map(([v, p]) => `<span style="bottom:${p.toFixed(2)}%">${v}</span>`).join('');
+        xBox.innerHTML = xT.map(([v, p]) => `<span style="left:${p.toFixed(2)}%">${v}</span>`).join('');
+        grid.innerHTML = yT.filter(t => inside(t[1])).map(([, p]) => `<i style="left:0;right:0;height:1px;bottom:${p.toFixed(2)}%"></i>`).join('')
+            + xT.filter(t => inside(t[1])).map(([, p]) => `<i style="top:0;bottom:0;width:1px;left:${p.toFixed(2)}%"></i>`).join('');
+        const span = (sl.zmax - sl.zmin) || 1;
+        const grad = (sl.colorscale || []).map(s => `${s[1]} ${(s[0] * 100).toFixed(1)}%`).join(', ');
+        key.innerHTML = `<div class="key-title">Reflectivity (${escapeHtml(sl.units || 'dBZ')})</div>`
+            + `<div class="key-bar" style="background:linear-gradient(to right, ${grad})"></div>`
+            + `<div class="key-ticks">${tdrNiceTicks(sl.zmin, sl.zmax, 6).map(v => `<span style="left:${((v - sl.zmin) / span * 100).toFixed(1)}%">${v}</span>`).join('')}</div>`;
     }
     function showTdrSliceModal(sl) {
         const modal = document.getElementById('tdrSliceModal'), cv = document.getElementById('tdrSliceCanvas'), info = document.getElementById('tdrSliceInfo');
@@ -1401,9 +1432,11 @@
         }
         const lenKm = Math.abs(sl.x[sl.x.length - 1] - sl.x[0]);
         const topKm = sl.y[sl.y.length - 1];
-        if (info) info.textContent = (sl.storm_name ? sl.storm_name + ' · ' : '') + 'analysis ' + sl.analysis_time +
-            'Z · ' + Math.round(lenKm) + ' km across · surface to ' + topKm.toFixed(0) + ' km (' + tdrFt(topKm) + ') · ' + sl.units +
-            (painted ? '' : ' · no radar data along this line');
+        const storm = (sl.storm_name || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+        if (info) info.textContent = Math.round(lenKm) + ' km cross-section' + (storm ? ' for ' + storm : '') + ' at ' + sl.analysis_time +
+            'Z, from the surface to ' + topKm.toFixed(0) + ' km (' + tdrFt(topKm) + '), in ' + sl.units +
+            (painted ? '' : '. There is no radar data along this line');
+        drawTdrSliceScales(sl, lenKm);
         modal.style.display = 'flex';
     }
 
@@ -1503,7 +1536,7 @@
             if (tdrSliceArm) { tdrCancelSlicePick(); return; }
             tdrSliceLine = null;
             tdrSliceArm = 1; tdrSlicePtA = null; tdrSliceMouse = null;
-            setTdrSliceHint('Click two points to draw a cross-section, and drag to move the map.');
+            setTdrSliceHint('Click a start and end point. Hold click to drag the map around.');
             tdrUpdateSliceButtons();
             if (typeof closeSatPicker === 'function') closeSatPicker();
             if (typeof renderMapEngineFrame === 'function' && filteredData.length && trackerModeSelect.value === '2d') renderMapEngineFrame(currentIdx, filteredData[currentIdx]);

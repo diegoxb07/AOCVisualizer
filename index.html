@@ -281,7 +281,7 @@
                         </div>
                         <!-- Appears only after the user pans/zooms away from the followed aircraft; clicking
                              re-centers the map on the plane and resumes following it. -->
-                        <!-- vertical color-scale legend for the active satellite product, built by
+                        <!-- color-scale legend for the active satellite product, built by
                              updateSatColorLegend() in js/02-satellite.js from the api colortable endpoint -->
                         <div id="satColorLegend" class="hidden"></div>
                         <div id="satPrefetchBar" class="hidden">
@@ -850,7 +850,7 @@
                 <li><b>TDR:</b> open <b>Overlays</b> in the map header and click the <b>TDR</b> tab to see the Tail Doppler Radar on the tracker, in 2D or 3D, while the MMR video keeps playing. The app uses only quality-controlled (level 2) radar, so if a mission doesn't have any, you'll see the button greyed out as "TDR Unavailable".</li>
                 <li><b>TDR layers:</b> every layer is selected for you when the radar first loads. If you narrow it down to a few layers, the app remembers them while the page is open, even when you switch tabs, switch between 2D and 3D, or load another flight. If you end up with no layer selected, opening the TDR tab brings every layer back, so you never open the radar to an empty view. To turn the radar off, uncheck the box on the <b>TDR</b> tab, and it stays off when you switch tabs or switch between 2D and 3D until you check it again or click a layer. A selected layer shows a filled check box and a solid bar, and an unselected one shows an empty box and a hollow bar. In 3D the edges of each layer are drawn as solid walls, so the stack looks like a solid model of the storm with the layers showing through the top. Click layers to show them alone or together, or use <b>All</b> or <b>None</b>, where <b>None</b> turns the radar off. Each layer is named by the pressure its height would have in a <i>standard</i> atmosphere, so think of the mb value as a label for the height, because the real pressure levels inside a storm are at different heights.</li>
                 <li><b>TDR Legs:</b> each button is one radar leg, labeled with its number and time window. Click one to see just that leg as it looks at the end of the leg (click it again to go back to all legs), or click <b>Jump to Eye</b> beside it to go to the moment the aircraft came closest to the storm center on that leg. As you play through a leg, the radar fills in around the aircraft, and in 3D the white beam marks where the aircraft is. The first time every leg finishes downloading, the playhead jumps to the end of the last leg so you can see all the radar at once, and the MMR video and satellite imagery jump with it. If none of the legs load, the TDR tab closes and reads <b>TDR Failed to Load</b>, and you can load the flight again to retry. In 3D, the view stays zoomed out over the radar while it shows, with <b>Real Scale (3D)</b> turned off and zooming in limited to partway, and <b>Recenter on TDR</b> in the map header takes you back to the full view.</li>
-                <li><b>TDR on the 2D map:</b> drag the <b>TDR opacity</b> slider to see satellite imagery through the radar. For a vertical slice through the radar, click <b>Draw a Cross-Section</b> and then click two points inside the radar, and the cross-section opens with compass directions at each end; click <b>Cancel Cross-Section</b> or press Esc if you change your mind.</li>
+                <li><b>TDR on the 2D map:</b> drag the <b>TDR opacity</b> slider to see satellite imagery through the radar. For a vertical slice through the radar, click <b>Draw a Cross-Section</b> and then click a start and end point inside the radar (hold click to drag the map around), and the cross-section opens with compass directions at each end; click <b>Cancel Cross-Section</b> or press Esc if you change your mind.</li>
                 <li><b>Measuring and marking:</b> click <b>Measure</b> in the map header and pick a shape. A <b>Line</b> gives you the straight distance between two clicks, a <b>Circle</b> or <b>Rectangle</b> takes two clicks, and a <b>Polygon</b> follows any outline, such as an eye, until you click its first point, double-click, or press Enter. The measurements stay on the map under each shape, and you can hover over a shape for more or drag it to move it. Click <b>Mark Point</b> in the bottom bar to drop a marker, then click that marker on the map to open its <b>Point Report</b>, which you can download.</li>
             </ul>
 
@@ -988,7 +988,15 @@
         </div>
         <div class="modal-body">
             <p id="tdrSliceInfo" class="modal-intro"></p>
-            <canvas id="tdrSliceCanvas" style="width:100%;border:1px solid var(--border);border-radius:2px;background:var(--panel-strip);"></canvas>
+            <!-- the plot with its height and distance scales and the color key, filled by showTdrSliceModal() in js/07d-tdr.js -->
+            <div id="tdrSlicePlot" class="slice-plot">
+                <div class="slice-ytitle">Height (km)</div>
+                <div id="tdrSliceY" class="slice-y"></div>
+                <div class="slice-frame"><canvas id="tdrSliceCanvas"></canvas><div id="tdrSliceGrid" class="slice-grid"></div></div>
+                <div id="tdrSliceX" class="slice-x"></div>
+                <div class="slice-xtitle">Distance (km)</div>
+            </div>
+            <div id="tdrSliceKey" class="slice-key"></div>
         </div>
         <div class="modal-foot">
             <button id="tdrSliceCloseBtn" class="modal-btn secondary">Close</button>

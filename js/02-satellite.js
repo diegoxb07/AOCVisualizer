@@ -903,7 +903,7 @@
 
     // satellite product color-scale legend
     // fetches the api colortable for the active recon product's cmap (cached) and renders a compact
-    // vertical legend on the 2d player, so the color scale (brightness temp, reflectance, water vapor,
+    // horizontal legend on the 2d player, so the color scale (brightness temp, reflectance, water vapor,
     // etc.) and its unit are labeled. composites and polar layers have no cmap, so no legend for them.
     const _satColorTableCache = {};
     async function fetchSatColorTable(cmap) {
@@ -929,20 +929,19 @@
     function renderSatColorLegend(legend, bandObj, ct) {
         const stops = ct.stops.slice().sort((a, b) => a.v - b.v);
         const min = stops[0].v, max = stops[stops.length - 1].v, span = (max - min) || 1;
-        // gradient top to bottom = min to max value (stop 0 at top)
+        // gradient left to right = min to max value
         const grad = stops.map(s => `${s.hex} ${(((s.v - min) / span) * 100).toFixed(1)}%`).join(', ');
         const ticks = _legendTicks(min, max).map(v => {
-            const pos = ((v - min) / span) * 100;   // 0 top, 100 bottom
-            return `<span style="top:${pos.toFixed(1)}%">${v}</span>`;
+            const pos = ((v - min) / span) * 100;   // 0 left, 100 right
+            return `<span style="left:${pos.toFixed(1)}%">${v}</span>`;
         }).join('');
         const title = (bandObj.name || 'Satellite').replace(/\s*\(.*/, '');   // drop any trailing parenthetical
         // prefix a degree sign for temperature units (c/f); leave % and others as-is
         const unit = (ct.unit === 'C' || ct.unit === 'F') ? ('°' + ct.unit) : (ct.unit || '');
         legend.innerHTML =
-            `<div class="leg-title">${escapeHtml(title)}</div>`
-          + `<div class="leg-body"><div class="leg-bar" style="background:linear-gradient(to bottom, ${grad})"></div>`
-          + `<div class="leg-ticks">${ticks}</div></div>`
-          + `<div class="leg-unit">${escapeHtml(unit)}</div>`;
+            `<div class="leg-title">${escapeHtml(title)}${unit ? ' (' + escapeHtml(unit) + ')' : ''}</div>`
+          + `<div class="leg-bar" style="background:linear-gradient(to right, ${grad})"></div>`
+          + `<div class="leg-ticks">${ticks}</div>`;
     }
     let _satLegendReqId = 0;
     // imagery timestamp note
@@ -1009,27 +1008,24 @@
         fitSatColorLegend();
     }
 
-    // keeps the whole legend inside the map box at any player height. the color bar gives up length
-    // first, down to the 40px its five tick labels need, with the text left at the overlay scale; only a
-    // box too short even for that scales the legend down further (--sat-leg-fit in css/app.css). called
-    // on every show and from resizeCanvasLayout (js/11-layout.js), which runs on every map size change.
+    // keeps the legend off the flight display at any map size: on a map too short to stack the two it
+    // moves to the display's left, and on one too narrow for it it shrinks (--sat-leg-fit in
+    // css/app.css). called on every show and from resizeCanvasLayout (js/11-layout.js), which runs on
+    // every map size change.
     function fitSatColorLegend() {
         const legend = document.getElementById('satColorLegend');
         if (!legend || legend.classList.contains('hidden') || !legend.parentElement) return;
-        const body = legend.querySelector('.leg-body');
-        if (!body) return;
-        body.style.height = '';
+        legend.style.right = '';
         legend.style.removeProperty('--sat-leg-fit');
-        // the scale css applies right now (the overlay scale, or 1 on a pinned map); offsetHeight and
-        // offsetTop are layout sizes, which the transform leaves untouched
-        const t = getComputedStyle(legend).transform;
-        const s = (t && t !== 'none') ? (new DOMMatrixReadOnly(t).a || 1) : 1;
-        const room = (legend.parentElement.clientHeight - legend.offsetTop - 8) / s;
-        const extra = legend.offsetHeight - room;
-        if (extra <= 0 || room <= 0) return;
-        body.style.height = Math.max(40, body.offsetHeight - extra) + 'px';
-        if (legend.offsetHeight > room) legend.style.setProperty('--sat-leg-fit', (room / legend.offsetHeight).toFixed(3));
+        const box = legend.parentElement.getBoundingClientRect(), pfdEl = document.getElementById('pfdOverlay');
+        const pfd = pfdEl && pfdEl.offsetHeight ? pfdEl.getBoundingClientRect() : null;
+        let r = legend.getBoundingClientRect();
+        if (pfd && r.bottom > pfd.top - 4) { legend.style.right = Math.round(box.right - pfd.left + 8) + 'px'; r = legend.getBoundingClientRect(); }
+        const room = r.right - box.left - 8;
+        if (r.width > room && room > 0) legend.style.setProperty('--sat-leg-fit', (room / r.width).toFixed(3));
     }
+    // the flight display animates to its new spot when the map expands or docks; fit again once it settles
+    document.getElementById('pfdOverlay').addEventListener('transitionend', fitSatColorLegend);
 
     // Load a (CORS-enabled) image URL into a fresh canvas at its natural size. Resolves null on error.
     function loadImageToCanvas(url) {

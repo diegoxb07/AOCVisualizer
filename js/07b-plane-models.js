@@ -1,10 +1,8 @@
 /* Mission Visualizer, 3D aircraft models (WP-3D Orion + Gulfstream IV-SP)
-   Part of index.html, split into modules so a failure in one file does not break the others.
-   Loaded as a classic (non-module) script; all parts share one global scope, in order.
-
-   Builds the tracker's 3D airframe procedurally (lofted fuselage, airfoil wing panels, nacelles,
-   props) with the NOAA livery painted onto canvas textures: white top, navy belly, sky cheatline,
-   navy tail with the white swoosh and tail registration. The WP-3D carries its mission hardware
+   Part of index.html.
+   This code builds the tracker's 3D airframes (lofted fuselage, airfoil wing panels, nacelles,
+   props) with the NOAA livery on canvas textures. The WP-3D has a white top, a navy and gray
+   belly, a navy tail with the white swoosh, and its tail registration, along with its tech
    (black nose radome, chin + belly radomes, tail Doppler boom, four turboprops); the G-IV carries
    winglets, aft fuselage nacelles, the T-tail, and its tail Doppler tube. setPlaneModel3D() picks
    the airframe from the loaded flight id (isGulfstreamFlight) and swaps it inside planeGroup3D.
@@ -17,7 +15,7 @@
     let planeModelType3D = null;     // 'p3' | 'giv'
     let planeSpinners3D = [];        // propeller groups, spun by the 3D render loop
 
-    const NOAA_LIV = { white: '#f2f5f7', navy: '#11356f', sky: '#7ec8ec', black: '#1d2126', dark: '#2b3540', metal: '#aab4bd', prop: '#23272c' };
+    const NOAA_LIV = { white: '#f2f5f7', navy: '#11356f', sky: '#7ec8ec', black: '#1d2126', dark: '#2b3540', metal: '#aab4bd', prop: '#23272c', gray: '#bcc0c3', blade: '#bcc0c3', polish: '#c3c9ce' };
 
     // Tail registration for the fin decal: NOAA42/43 are the two WP-3Ds, NOAA49 the G-IV.
     function noaaTailReg(type) {
@@ -41,7 +39,7 @@
                 pos.push(v.x, v.y, v.z);
                 let vv = p / P;
                 if (opts.foldV) vv = vv <= 0.5 ? vv * 2 : 2 - vv * 2;
-                uvs.push(s / (S - 1), vv);
+                uvs.push(opts.us ? opts.us[s] : s / (S - 1), vv);
             }
         }
         for (let s = 0; s < S - 1; s++) for (let p = 0; p < P; p++) {
@@ -61,7 +59,27 @@
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.setIndex(idx);
         geo.computeVertexNormals();
+        // each loop's first and last vertex share a position but not a normal, which would leave a
+        // hard line down the leading edge; weld them
+        for (let s = 0; s < S; s++) weldNormals(geo.attributes.normal, s * row, s * row + P);
         return geo;
+    }
+
+    // Average the normals of two vertices that share a position, so a texture seam shades smoothly.
+    function weldNormals(nrm, a, b) {
+        const n = new THREE.Vector3(nrm.getX(a) + nrm.getX(b), nrm.getY(a) + nrm.getY(b), nrm.getZ(a) + nrm.getZ(b));
+        if (n.lengthSq() < 1e-8) return;
+        n.normalize();
+        nrm.setXYZ(a, n.x, n.y, n.z); nrm.setXYZ(b, n.x, n.y, n.z);
+    }
+
+    // Span fractions and chord scales for a lifting panel. roundTip (a span fraction) adds closing
+    // sections that round the tip off instead of ending it in a flat cut; 0 keeps the plain panel.
+    function panelSections(segs, roundTip) {
+        const out = [];
+        for (let s = 0; s <= segs; s++) out.push({ f: (1 - (roundTip || 0)) * s / segs, k: 1 });
+        if (roundTip) [0.35, 0.62, 0.82, 0.94, 0.99].forEach(q => out.push({ f: 1 - roundTip + roundTip * q, k: Math.pow(1 - Math.pow(q, 2.6), 1 / 2.6) }));
+        return out;
     }
 
     // Closed airfoil outline: [chordwise 0..chord, thickness +up/-down], leading edge first,
@@ -86,11 +104,12 @@
     // fraction plus a chordwise separator at each span fraction in seps, drawn on both faces and
     // wrapped around the trailing edge. Canvas x = span fraction, y = loop fraction. base/line
     // recolor the panel (a navy surface takes a darker groove line).
-    function grooveTexture(hinge, seps, base, line) {
+    function grooveTexture(hinge, seps, base, line, edge) {
         const W = 256, H = 256;
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const g = cv.getContext('2d');
         g.fillStyle = base || NOAA_LIV.white; g.fillRect(0, 0, W, H);
+        if (edge) { g.fillStyle = NOAA_LIV.polish; g.fillRect(0, 0, W, loopV(edge, true) * H); g.fillRect(0, loopV(edge, false) * H, W, H); }
         const vt = loopV(hinge, true) * H, vb = loopV(hinge, false) * H;
         const s0 = seps[0] * W, s1 = seps[seps.length - 1] * W;
         g.strokeStyle = line || '#828d99'; g.lineWidth = 2.5;
@@ -99,35 +118,69 @@
         return makePlaneTexture(cv);
     }
 
+    // cull draws only the outer skin, so the shaded underside cannot speckle through at the edges.
     // One horizontal lifting-surface panel (half a wing or stabilizer). root = leading edge of the
     // root section; side +1/-1 mirrors it. grooves { hinge, seps } paints flap/aileron panel lines.
     function wingPanel(o) {
         const tanS = Math.tan((o.sweepDeg || 0) * Math.PI / 180), tanD = Math.tan((o.dihedralDeg || 0) * Math.PI / 180);
-        const segs = o.segs || 3, sections = [];
-        for (let s = 0; s <= segs; s++) {
-            const f = s / segs, dist = o.halfSpan * f, chord = o.rootChord + (o.tipChord - o.rootChord) * f;
-            sections.push(airfoilLoop(chord, o.thick || 0.10).map(([cw, th]) => new THREE.Vector3(
+        const cuts = panelSections(o.segs || 3, o.roundTip), us = cuts.map(c => c.f);
+        const sections = cuts.map(({ f, k }) => {
+            const dist = o.halfSpan * f, full = o.rootChord + (o.tipChord - o.rootChord) * f, inset = full * (1 - k) * 0.45;
+            return airfoilLoop(full * k, o.thick || 0.10).map(([cw, th]) => new THREE.Vector3(
                 o.root.x + o.side * dist,
                 o.root.y + tanD * dist + th,
-                o.root.z + tanS * dist + cw
-            )));
-        }
+                o.root.z + tanS * dist + inset + cw
+            ));
+        });
         const mat = o.grooves
-            ? new THREE.MeshPhongMaterial({ map: grooveTexture(o.grooves.hinge, o.grooves.seps, o.grooves.base, o.grooves.line), shininess: 45, side: THREE.DoubleSide })
+            ? new THREE.MeshPhongMaterial({ map: grooveTexture(o.grooves.hinge, o.grooves.seps, o.grooves.base, o.grooves.line, o.grooves.edge), shininess: 45, side: o.cull ? (o.side > 0 ? THREE.FrontSide : THREE.BackSide) : THREE.DoubleSide })
             : o.mat;
-        return new THREE.Mesh(loftGeometry(sections), mat);
+        return new THREE.Mesh(loftGeometry(sections, { us }), mat);
     }
 
     // Vertical surface (fin/winglet) built at the origin, leading edge of the base at (0,0,0),
     // span along +Y; the caller positions and cants the mesh.
     function finPanel(o) {
         const tanS = Math.tan((o.sweepDeg || 0) * Math.PI / 180);
-        const segs = o.segs || 3, sections = [];
-        for (let s = 0; s <= segs; s++) {
-            const f = s / segs, h = o.height * f, chord = o.rootChord + (o.tipChord - o.rootChord) * f;
-            sections.push(airfoilLoop(chord, o.thick || 0.09).map(([cw, th]) => new THREE.Vector3(th, h, tanS * h + cw)));
-        }
-        return new THREE.Mesh(loftGeometry(sections, { foldV: !!o.foldV }), o.mat);
+        const cuts = panelSections(o.segs || 3, o.roundTip), us = cuts.map(c => c.f);
+        const sections = cuts.map(({ f, k }) => {
+            const h = o.height * f, full = o.rootChord + (o.tipChord - o.rootChord) * f, inset = full * (1 - k) * (o.tipIn != null ? o.tipIn : 0.55);
+            return airfoilLoop(full * k, o.thick || 0.09).map(([cw, th]) => new THREE.Vector3(th, h, tanS * h + inset + cw));
+        });
+        return new THREE.Mesh(loftGeometry(sections, { foldV: !!o.foldV, us }), o.mat);
+    }
+
+    // Radius and centerline offset at z along a station list, as a monotone cubic: it passes through
+    // every station and never bulges past one, so a coarse list reads as one continuous curve.
+    function stationAt(st, z) {
+        const n = st.length;
+        if (z <= st[0].z) return { z, r: st[0].r, y: st[0].y || 0 };
+        if (z >= st[n - 1].z) return { z, r: st[n - 1].r, y: st[n - 1].y || 0 };
+        let i = 0; while (i < n - 2 && st[i + 1].z < z) i++;
+        const h = st[i + 1].z - st[i].z, t = (z - st[i].z) / h;
+        const eva = key => {
+            const v = k => st[k][key] || 0, d = k => (v(k + 1) - v(k)) / (st[k + 1].z - st[k].z);
+            const m = k => {
+                if (k === 0) return d(0);
+                if (k === n - 1) return d(n - 2);
+                const a = d(k - 1), b = d(k);
+                return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+            };
+            const t2 = t * t, t3 = t2 * t;
+            return (2 * t3 - 3 * t2 + 1) * v(i) + (t3 - 2 * t2 + t) * h * m(i) + (3 * t2 - 2 * t3) * v(i + 1) + (t3 - t2) * h * m(i + 1);
+        };
+        return { z, r: eva('r'), y: eva('y') };
+    }
+
+    // The same curve through [z, value] pairs, for paint edges measured off photos.
+    function curveAt(pts, z) { return stationAt(pts.map(p => ({ z: p[0], r: p[1] })), z).r; }
+
+    // A station list resampled along that curve: `per` steps inside every original interval.
+    function smoothStations(st, per) {
+        const out = [];
+        for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < per; k++) out.push(stationAt(st, st[i].z + (st[i + 1].z - st[i].z) * k / per));
+        out.push(stationAt(st, st[st.length - 1].z));
+        return out;
     }
 
     // Body of revolution along Z from stations [{ z, r, y }], y = centerline offset (nose droop /
@@ -144,34 +197,54 @@
             uv.setY(i, (pos.getZ(i) - z0) / (z1 - z0));
         }
         geo.computeVertexNormals();
+        // a full revolution meets itself along the belly: weld that seam so no line shows there
+        if (!phiLength) {
+            const rows = stations.length, last = (radial || 24) * rows;
+            for (let j = 0; j < rows; j++) weldNormals(geo.attributes.normal, j, last + j);
+        }
         return new THREE.Mesh(geo, mat);
     }
 
-    // Four-blade propeller facing -Z: spinner cone, pitched paddle blades, and a faint spin disc.
+    // Blade paint (u runs hub to tip): black shank, light gray blade, red/white/blue tip bands.
+    function propBladeTexture() {
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 8;
+        const g = cv.getContext('2d');
+        g.fillStyle = NOAA_LIV.blade; g.fillRect(0, 0, 256, 8);
+        g.fillStyle = NOAA_LIV.black; g.fillRect(0, 0, 84, 8);
+        ['#c23a34', '#f2f5f7', '#1b3f86'].forEach((c, i) => { g.fillStyle = c; g.fillRect(256 - (i + 1) * 11, 0, 11, 8); });
+        return makePlaneTexture(cv);
+    }
+
+    // Four-blade propeller facing -Z: black hub, twisted paddle blades (a narrow black shank, then
+    // a broad, even-width blade with a squared tip), and a faint spin disc.
     // The render loop spins everything in planeSpinners3D about Z.
     function buildProp(o, mats) {
         const grp = new THREE.Group();
-        const spinner = new THREE.Mesh(new THREE.ConeGeometry(o.spinnerR, o.spinnerLen, 16), o.spinnerMat || mats.metal);
-        spinner.rotation.x = -Math.PI / 2; spinner.position.z = -o.spinnerLen / 2;
-        grp.add(spinner);
-        // black paddle blades with the red/white/blue tip bands NOAA's props carry
-        const bandMats = ['#d23b2f', '#f2f5f7', '#1b4a94'].map(c => new THREE.MeshPhongMaterial({ color: c, shininess: 30 }));
-        for (let i = 0; i < 4; i++) {
-            const blade = new THREE.Mesh(new THREE.BoxGeometry(o.bladeW, o.bladeLen, 0.012), mats.prop);
-            blade.position.y = o.spinnerR * 0.4 + o.bladeLen / 2;
-            blade.rotation.y = 0.5;
-            const bandH = o.bladeLen * 0.055;
-            bandMats.forEach((bm, bi) => {
-                const band = new THREE.Mesh(new THREE.BoxGeometry(o.bladeW + 0.003, bandH, 0.014), bm);
-                band.position.y = o.bladeLen / 2 - bandH / 2 - bi * bandH;
-                blade.add(band);
+        const L = o.spinnerLen, R = o.spinnerR;
+        grp.add(bodyLathe(smoothStations([
+            { z: -L, r: 0.008 }, { z: -L * 0.92, r: R * 0.36 }, { z: -L * 0.70, r: R * 0.70 }, { z: -L * 0.35, r: R * 0.94 }, { z: 0, r: R }
+        ], 3), o.spinnerMat || mats.metal, 24));
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 12, 10), o.spinnerMat || mats.metal);
+        tip.position.z = -L + 0.004; grp.add(tip);
+        const plan = [[0, 0.50], [0.18, 0.56], [0.30, 0.72], [0.42, 0.94], [0.60, 1], [0.85, 1], [0.95, 0.97], [0.99, 0.86], [1, 0.70]];
+        const loops = plan.map(([f, w]) => {
+            const chord = o.bladeW * w, tw = 1.05 - 0.70 * f, c = Math.cos(tw), s = Math.sin(tw);
+            return airfoilLoop(chord, f < 0.2 ? 0.16 : 0.09).map(([cw, th]) => {
+                const x = cw - chord * 0.45;
+                return new THREE.Vector3(x * c + th * s, R * 0.55 + o.bladeLen * f, x * s - th * c);
             });
+        });
+        const bladeGeo = loftGeometry(loops, { us: plan.map(p => p[0]) });
+        for (let i = 0; i < 4; i++) {
+            const blade = new THREE.Mesh(bladeGeo, mats.blade);
+            blade.position.z = -L * 0.30;
             const holder = new THREE.Group(); holder.add(blade); holder.rotation.z = i * Math.PI / 2 + 0.3;
             grp.add(holder);
         }
         const disc = new THREE.Mesh(
-            new THREE.CircleGeometry(o.spinnerR * 0.4 + o.bladeLen + 0.01, 28),
-            new THREE.MeshBasicMaterial({ color: 0x30343a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+            new THREE.CircleGeometry(R * 0.55 + o.bladeLen + 0.004, 56),
+            new THREE.MeshBasicMaterial({ color: 0x30343a, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+        disc.position.z = -L * 0.30;
         grp.add(disc);
         return grp;
     }
@@ -185,43 +258,14 @@
         return tex;
     }
 
-    // Piecewise-smoothstep height curve through [z, u] anchors, clamped at the ends; the u
-    // building block for livery sweeps that rise, dive, or wrap along the hull.
-    function liveryCurve(z, pts) {
-        if (z <= pts[0][0]) return pts[0][1];
-        for (let i = 0; i < pts.length - 1; i++) {
-            const z0 = pts[i][0], u0 = pts[i][1], z1 = pts[i + 1][0], u1 = pts[i + 1][1];
-            if (z <= z1) { const t = (z - z0) / (z1 - z0); return u0 + (u1 - u0) * t * t * (3 - 2 * t); }
-        }
-        return pts[pts.length - 1][1];
-    }
-
-    // Fill the hull region between two height curves over z0..z1, mirrored onto both sides
-    // across the belly seam (u and 1-u). A bottom curve that reaches 0 makes the two sides
-    // meet at the seam, wrapping the paint under the belly. shift2 slides the mirrored (port)
-    // side's curves aft by that many z-units, so a sweep crosses the crown asymmetrically and
-    // reads as one band wrapping over the top instead of two mirrored halves meeting in a V.
-    function paintSweep(g, W, H, vOf, z0, z1, topU, botU, color, shift2) {
-        const N = 72;
-        const dzf = typeof shift2 === 'function' ? shift2 : (() => shift2 || 0);
-        [u => u, u => 1 - u].forEach((m, mi) => {
+    // Fill between two height curves (u against station) on both sides of the hull.
+    function paintBand(g, vOf, z0, z1, hi, lo, color) {
+        const W = 512, H = 1024, N = 180;
+        [u => u, u => 1 - u].forEach(m => {
             g.fillStyle = color; g.beginPath();
-            for (let i = 0; i <= N; i++) { const z = z0 + (z1 - z0) * i / N; const dz = mi ? dzf(z) : 0; const x = W * m(topU(z - dz, mi)), y = vOf(z) * H; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
-            for (let i = N; i >= 0; i--) { const z = z0 + (z1 - z0) * i / N; const dz = mi ? dzf(z) : 0; g.lineTo(W * m(botU(z - dz, mi)), vOf(z) * H); }
+            for (let i = 0; i <= N; i++) { const z = z0 + (z1 - z0) * i / N; g[i ? 'lineTo' : 'moveTo'](W * m(hi(z)), vOf(z) * H); }
+            for (let i = N; i >= 0; i--) { const z = z0 + (z1 - z0) * i / N; g.lineTo(W * m(lo(z)), vOf(z) * H); }
             g.closePath(); g.fill();
-        });
-    }
-
-    // Pinstripe following a height curve over z0..z1, on both sides; shift2 as in paintSweep.
-    // Curve functions receive (z, mirrorIndex), so a livery can shape the two sides differently.
-    function strokeSweep(g, W, H, vOf, z0, z1, uOf, color, lw, shift2) {
-        const N = 72;
-        const dzf = typeof shift2 === 'function' ? shift2 : (() => shift2 || 0);
-        g.strokeStyle = color; g.lineWidth = lw;
-        [u => u, u => 1 - u].forEach((m, mi) => {
-            g.beginPath();
-            for (let i = 0; i <= N; i++) { const z = z0 + (z1 - z0) * i / N; const dz = mi ? dzf(z) : 0; const x = W * m(uOf(z - dz, mi)), y = vOf(z) * H; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
-            g.stroke();
         });
     }
 
@@ -244,9 +288,11 @@
     // fuselage), reg { text, z, u, color } (registration on both hull sides),
     // emblem { z, side, r } (NOAA emblem roundel on the one side the livery carries it) }
     function fuselageTexture(spec) {
-        const W = 512, H = 1024;
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        // painted at twice the working coordinates, so stripes, text and the emblem stay crisp up close
+        const W = 512, H = 1024, SS = 2;
+        const cv = document.createElement('canvas'); cv.width = W * SS; cv.height = H * SS;
         const g = cv.getContext('2d');
+        g.scale(SS, SS);
         const vOf = z => (z - spec.z0) / spec.len;
         g.fillStyle = NOAA_LIV.white; g.fillRect(0, 0, W, H);
         if (spec.paintLivery) spec.paintLivery(g, vOf);
@@ -259,13 +305,16 @@
             for (let i = 0; i <= 64; i++) { const u = i / 64; g.lineTo(W * u, vOf(wrapZ(u)) * H); }
             g.lineTo(W, H); g.closePath(); g.fill();
             g.strokeStyle = NOAA_LIV.sky; g.lineWidth = 4;
+            // the stripe crosses the crown only: it ends on the side pinstripes (stripeU) instead of
+            // carrying on over the navy flank band and the belly
+            const su = spec.tailWrap.stripeU || 0;
             g.beginPath();
-            for (let i = 0; i <= 64; i++) { const u = i / 64; g[i ? 'lineTo' : 'moveTo'](W * u, vOf(wrapZ(u) - 0.05) * H); }
+            for (let i = 0; i <= 64; i++) { const u = su + (1 - 2 * su) * i / 64; g[i ? 'lineTo' : 'moveTo'](W * u, vOf(wrapZ(u) - 0.05) * H); }
             g.stroke();
         }
         // black anti-glare panel: only the middle of the nose crown, flowing out of the radome
         // and tapering aft toward the windshield base; the nose cheeks stay white. The visor
-        // band (addWindshieldBand) is the windshield itself, nothing else is painted up there.
+        // glass overlay is the windshield itself, nothing else is painted up there.
         if (spec.antiGlareZ != null) {
             g.fillStyle = NOAA_LIV.black;
             g.beginPath();
@@ -284,6 +333,16 @@
             if (w.side === 'right') us = [0.285 - du];
             else if (w.side === 'left') us = [0.715 + du];
             us.forEach(u => {
+                if (spec.windowStyle === 'framed') {
+                    // upright ovals: the hull texture is denser around the hull than along it, so the
+                    // radii are given in model units (w.rz along, w.rc around) and converted here
+                    const kc = W / (2 * Math.PI * (w.hullR || 0.25)), kz = H / spec.len, uu = u > 0.5 ? 1 - w.u : w.u;
+                    [[0.007, NOAA_LIV.metal], [0, '#10151b']].forEach(([m, c]) => {
+                        g.fillStyle = c; g.beginPath();
+                        g.ellipse(W * uu, y, (w.rc + m) * kc, (w.rz + m) * kz, 0, 0, Math.PI * 2); g.fill();
+                    });
+                    return;
+                }
                 g.beginPath();
                 if (spec.windowStyle === 'circle') g.arc(W * u, y, spec.windowR || 4.5, 0, Math.PI * 2);
                 else g.ellipse(W * u, y, 4.5, 7, 0, 0, Math.PI * 2);
@@ -304,10 +363,17 @@
                 // height on the hull as the right-side u (the left side mirrors it); defaults to
                 // a touch crown-ward of the window line, just above the cheatline
                 const u0 = spec.emblem.u != null ? spec.emblem.u : 0.300;
-                const xf = spec.emblem.side === 'left' ? [1 - u0, 1, -1] : [u0, -1, 1];
+                const sides = spec.emblem.side === 'both' ? ['left', 'right'] : [spec.emblem.side];
+                sides.forEach(side => {
+                const xf = side === 'left' ? [1 - u0, 1, -1] : [u0, -1, 1];
                 g.save(); g.translate(W * xf[0], vOf(spec.emblem.z) * H);
                 g.rotate(Math.PI / 2); g.scale(xf[1], xf[2]);
-                g.drawImage(logo, -r, -r, r * 2, r * 2); g.restore();
+                // aspect = lengthwise scale: the texture is stretched along the hull, so a round
+                // roundel is drawn shorter in that direction
+                const rl = r * (spec.emblem.aspect || 1);
+                g.imageSmoothingQuality = 'high';
+                g.drawImage(logo, -rl, -r, rl * 2, r * 2); g.restore();
+                });
                 tex.needsUpdate = true;
             });
         }
@@ -341,12 +407,15 @@
         bird = bird || {};
         const bx0 = bird.x0 != null ? bird.x0 : 0.05, bxs = bird.xs != null ? bird.xs : 1.04;
         const bc0 = bird.c0 != null ? bird.c0 : 0.26, bcs = bird.cs != null ? bird.cs : 0.66;
-        const W = 512, H = 512;
+        const W = bird.trueChord ? 1024 : 512, H = W;
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const g = cv.getContext('2d');
         g.fillStyle = NOAA_LIV.navy; g.fillRect(0, 0, W, H);
-        g.strokeStyle = NOAA_LIV.sky; g.lineWidth = 10;
-        g.beginPath(); g.moveTo(W * 0.04, 0); g.lineTo(W * 0.04, H); g.stroke();
+        if (!bird.trueChord) {
+            g.strokeStyle = NOAA_LIV.sky; g.lineWidth = 10;
+            g.beginPath(); g.moveTo(W * 0.04, 0); g.lineTo(W * 0.04, H); g.stroke();
+        }
+        if (bird.edge) { g.fillStyle = NOAA_LIV.polish; g.fillRect(0, 0, W, loopV(bird.edge, true) * H); g.fillRect(0, loopV(bird.edge, false) * H, W, H); }
         if (rudderT != null) {
             g.strokeStyle = '#12336b'; g.lineWidth = 4;
             [loopV(rudderT, true), loopV(rudderT, false)].forEach(v => {
@@ -354,9 +423,38 @@
             });
         }
         [{ cy: c => c * H * 0.5 }, { cy: c => H - c * H * 0.5 }].forEach(f => {
-            const B = (x, y) => [W * (bx0 + y * bxs), f.cy(bc0 + x * bcs - y * 0.22)];
-            const bez = (x1, y1, x2, y2, x3, y3) => { const a = B(x1, y1), b = B(x2, y2), c = B(x3, y3); g.bezierCurveTo(a[0], a[1], b[0], b[1], c[0], c[1]); };
-            const lin = (x, y) => { const p = B(x, y); g.lineTo(p[0], p[1]); };
+            // trueChord places the bird by real chord fraction (the loop's samples are unevenly
+            // spaced), flattening each curve to short lines so the uneven mapping stays exact
+            const tc = !!bird.trueChord, top = f.cy(1) === f.cy(0) + H * 0.5;
+            const B = tc ? (x, y) => [W * (bx0 + y * bxs), loopV(Math.max(0, Math.min(1, bc0 + x * bcs)), top) * H]
+                : (x, y) => [W * (bx0 + y * bxs), f.cy(bc0 + x * bcs - y * 0.22)];
+            let pen = [0.033, 0.876];
+            const bez = (x1, y1, x2, y2, x3, y3) => {
+                if (tc) {
+                    for (let i = 1; i <= 12; i++) {
+                        const s = i / 12, q = 1 - s, k = [q * q * q, 3 * q * q * s, 3 * q * s * s, s * s * s];
+                        const p = B(k[0] * pen[0] + k[1] * x1 + k[2] * x2 + k[3] * x3, k[0] * pen[1] + k[1] * y1 + k[2] * y2 + k[3] * y3);
+                        g.lineTo(p[0], p[1]);
+                    }
+                } else { const a = B(x1, y1), b = B(x2, y2), c = B(x3, y3); g.bezierCurveTo(a[0], a[1], b[0], b[1], c[0], c[1]); }
+                pen = [x3, y3];
+            };
+            const lin = (x, y) => { const p = B(x, y); g.lineTo(p[0], p[1]); pen = [x, y]; };
+            // a traced outline (bird.outline, [chord fraction, height fraction]) replaces the emblem's
+            // bird where the airplane wears its own drawing of it
+            if (bird.outline) {
+                const P = bird.outline, n = P.length, Q = i => P[(i + n) % n];
+                g.fillStyle = '#ffffff'; g.beginPath();
+                for (let i = 0; i < n; i++) for (let k = 0; k < 6; k++) {
+                    const s = k / 6, a = Q(i - 1), b = Q(i), c = Q(i + 1), d = Q(i + 2), sharp = (bird.sharp || []).includes(i), sharpN = (bird.sharp || []).includes((i + 1) % n);
+                    const v = j => {
+                        const m0 = sharp ? c[j] - b[j] : (c[j] - a[j]) / 2, m1 = sharpN ? c[j] - b[j] : (d[j] - b[j]) / 2;
+                        return (2 * s ** 3 - 3 * s * s + 1) * b[j] + (s ** 3 - 2 * s * s + s) * m0 + (3 * s * s - 2 * s ** 3) * c[j] + (s ** 3 - s * s) * m1;
+                    };
+                    g[i || k ? 'lineTo' : 'moveTo'](W * v(1), loopV(Math.max(0, Math.min(1, v(0))), top) * H);
+                }
+                g.closePath(); g.fill(); return;
+            }
             // assets/noaa-bird.svg normalized to (x right, y up); keep the two in step
             g.fillStyle = '#ffffff';
             g.beginPath();
@@ -394,10 +492,32 @@
         return tex;
     }
 
-    // A flat flag quad on each side of the fin near its tip; screen-aligned rectangles, so the
-    // fin's sweep cannot shear the stripes.
+    // A flag on each side of the fin near its tip; screen-aligned rectangles, so the fin's sweep
+    // cannot shear the stripes. pos.fin (the finPanel spec, with pos.base = where the fin stands)
+    // lays the flag onto the fin's curved skin; without it the quad stays flat at pos.halfThick.
     function addFinFlags(grp, pos) {
         const mat = new THREE.MeshBasicMaterial({ map: usFlagTexture(), side: THREE.DoubleSide });
+        if (pos.fin) {
+            const f = pos.fin, tanS = Math.tan((f.sweepDeg || 0) * Math.PI / 180);
+            const skin = (y, z, side) => {
+                const h = y - pos.base.y, chord = f.rootChord + (f.tipChord - f.rootChord) * h / f.height, cw = z - pos.base.z - tanS * h;
+                const loop = airfoilLoop(chord, f.thick), face = side > 0 ? loop.slice(0, 9) : [loop[0]].concat(loop.slice(9).reverse(), [loop[8]]);
+                let i = 0; while (i < face.length - 2 && face[i + 1][0] < cw) i++;
+                const [c0, t0] = face[i], [c1, t1] = face[i + 1];
+                return t0 + (t1 - t0) * Math.max(0, Math.min(1, (cw - c0) / (c1 - c0)));
+            };
+            [1, -1].forEach(side => {
+                const geo = new THREE.PlaneGeometry(pos.w || 0.15, pos.h || 0.09, 16, 6);
+                geo.rotateY(side * Math.PI / 2);
+                const p = geo.attributes.position;
+                for (let i = 0; i < p.count; i++) {
+                    const y = p.getY(i) + pos.y, z = p.getZ(i) + pos.z;
+                    p.setXYZ(i, skin(y, z, side) + side * 0.004, y, z);
+                }
+                grp.add(new THREE.Mesh(geo, mat));
+            });
+            return;
+        }
         [1, -1].forEach(side => {
             const quad = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.09), mat);
             quad.rotation.y = side * Math.PI / 2;
@@ -406,89 +526,18 @@
         });
     }
 
-    // Framed windshield glass: dark glazing with a subtle sheen, white frame, white posts
-    // dividing the panes; u runs across the wraparound arc, v up the glass (v=1 is the crown
-    // edge). eyebrows reserves a white roof strip above the glass carrying the two small corner
-    // panes the WP-3D flight deck has.
-    function windshieldTexture(posts, eyebrows, gulfPanes) {
-        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
-        const g = cv.getContext('2d');
-        g.fillStyle = '#e8ecef'; g.fillRect(0, 0, 256, 128);
-        const grad = g.createLinearGradient(0, 0, 0, 110);
-        grad.addColorStop(0, 'rgba(140,170,200,0.28)'); grad.addColorStop(0.55, 'rgba(140,170,200,0.06)'); grad.addColorStop(1, 'rgba(140,170,200,0.18)');
-        if (gulfPanes) {
-            // the Gulfstream windshield, drawn to the head-on photo: four equal-height panes
-            // leaning into a strong vertical center post (each wider at its base), the end
-            // pair swept back with a rounded upper-outboard corner, all set in thick white
-            // frame. Canvas y runs up the visor, so pane tops are at the larger y. A darker
-            // trim line runs along the band's base so the visor-to-nose edge reads defined,
-            // like the WP-3D's brow.
-            const glass = path => { path(); g.fillStyle = '#10151b'; g.fill(); path(); g.fillStyle = grad; g.fill(); };
-            // left end pane (outboard edge swept, rounded upper-outboard corner)
-            glass(() => { g.beginPath(); g.moveTo(60, 8); g.lineTo(60, 70); g.lineTo(42, 70); g.quadraticCurveTo(30, 70, 33, 56); g.lineTo(16, 8); g.closePath(); });
-            // center pair, straight against the center post, outboard edges leaning in
-            glass(() => { g.beginPath(); g.moveTo(124, 8); g.lineTo(124, 70); g.lineTo(86, 70); g.lineTo(72, 8); g.closePath(); });
-            glass(() => { g.beginPath(); g.moveTo(132, 8); g.lineTo(132, 70); g.lineTo(170, 70); g.lineTo(184, 8); g.closePath(); });
-            // right end pane, mirror of the left
-            glass(() => { g.beginPath(); g.moveTo(196, 8); g.lineTo(196, 70); g.lineTo(214, 70); g.quadraticCurveTo(226, 70, 223, 56); g.lineTo(240, 8); g.closePath(); });
-            g.fillStyle = '#aeb9c2'; g.fillRect(0, 0, 256, 5);
-            return makePlaneTexture(cv);
-        }
-        const glassTop = eyebrows ? 92 : 108;   // a real white roof frame; eyebrows widens it for the corner panes
-        g.fillStyle = '#10151b'; g.fillRect(3, 3, 250, glassTop - 3);
-        g.fillStyle = grad; g.fillRect(3, 3, 250, glassTop - 3);
-        g.strokeStyle = '#e8ecef'; g.lineWidth = 6;
-        posts.forEach(u => { g.beginPath(); g.moveTo(256 * u, 0); g.lineTo(256 * u, glassTop); g.stroke(); });
-        if (eyebrows) {
-            // Two eyebrow windows above the main glass, shaped to the WP-3D flight deck (1st.jpg):
-            // a right-triangle-ish quad (four sides) tall on the OUTBOARD edge with a 90-degree
-            // corner at its base, the top sloping down toward the center, tilted a few degrees.
-            // each pane is near its own outboard edge of the windshield (not toward the middle),
-            // and the two mirror each other so both lean outboard.
-            const eyebrow = (cx, mirror) => {
-                g.save();
-                g.translate(cx, glassTop + 21);
-                g.rotate(-0.16);             // lean the thick aft base up toward the roof
-                if (mirror) g.scale(-1, 1);
-                // Texture v (canvas y) runs FORWARD (top) to AFT (bottom) with flipY off, so a wedge
-                // that's a narrow point at the top and a wide base at the bottom is thin forward and
-                // thick aft; the tilt swings that thick base toward the roof. Large, but each pane
-                // stays over its own side (outboard) window, not spanning toward the middle.
-                const w = 30, h = 20;
-                g.beginPath();
-                g.moveTo(-6, -h);            // forward edge, narrow (inboard)
-                g.lineTo(6, -h);             // forward edge, narrow (outboard)
-                g.lineTo(w, h);              // aft-outboard corner (thick base)
-                g.lineTo(-w, h);             // aft-inboard corner (thick base, toward the roof)
-                g.closePath();
-                g.fillStyle = '#10151b'; g.fill();
-                g.restore();
-            };
-            eyebrow(210, false);   // starboard, above the starboard side window
-            eyebrow(46, true);     // port, above the port side window
-        }
-        return makePlaneTexture(cv);
-    }
-
-    // wraparound cockpit windshield: a partial-arc lathe band centered on the crown, following the
-    // forehead stations a skin's thickness proud of the hull so the glass follows the nose
-    // curvature exactly. stations = hull forehead stations with the outward offset already
-    // applied; arc = half-angle of the wrap; posts = frame-post positions across the glass.
-    function addWindshieldBand(grp, stations, arc, posts, eyebrows, gulfPanes) {
-        const mat = new THREE.MeshPhongMaterial({ map: windshieldTexture(posts, eyebrows, gulfPanes), shininess: 90, side: THREE.DoubleSide });
-        grp.add(bodyLathe(stations, mat, 24, Math.PI - arc, arc * 2));
-    }
-
     function planeMats(fuselageTex, finTex) {
         return {
             hull: new THREE.MeshPhongMaterial({ map: fuselageTex, shininess: 55 }),
             fin: new THREE.MeshPhongMaterial({ map: finTex, shininess: 45, side: THREE.DoubleSide }),
             white: new THREE.MeshPhongMaterial({ color: NOAA_LIV.white, shininess: 45, side: THREE.DoubleSide }),
             navy: new THREE.MeshPhongMaterial({ color: NOAA_LIV.navy, shininess: 40, side: THREE.DoubleSide }),
+            gray: new THREE.MeshPhongMaterial({ color: NOAA_LIV.gray, shininess: 40, side: THREE.DoubleSide }),
             black: new THREE.MeshPhongMaterial({ color: NOAA_LIV.black, shininess: 25 }),
             dark: new THREE.MeshPhongMaterial({ color: NOAA_LIV.dark, shininess: 20 }),
             metal: new THREE.MeshPhongMaterial({ color: NOAA_LIV.metal, shininess: 80 }),
-            prop: new THREE.MeshPhongMaterial({ color: NOAA_LIV.prop, shininess: 30 })
+            prop: new THREE.MeshPhongMaterial({ color: NOAA_LIV.prop, shininess: 30 }),
+            blade: new THREE.MeshPhongMaterial({ map: propBladeTexture(), shininess: 35, side: THREE.DoubleSide })
         };
     }
 
@@ -501,318 +550,437 @@
         });
     }
 
-    // WP-3D Orion (NOAA42/NOAA43): four turboprops, black nose radome, chin + belly radomes,
-    // tall fin with dorsal fillet, and the tail Doppler radar boom.
-    function buildP3Model(reg) {
-        const grp = new THREE.Group();
-        // Livery: white hull and belly aft; the navy flank band runs below the window line and
-        // keeps going forward into the nose, wrapping down under it so the nose underbelly is
-        // navy against the black radome, with the sky pinstripe along the band's upper edge
-        // the whole way. Aft it flows into the all-navy tail.
-        // The texture's z frame MUST match the hull lathe's station span (-2.30..2.45), because
-        // bodyLathe maps texture v to the lathe's own z fraction; a nominal frame here shifts
-        // every painted feature away from the 3D meshes (bubbles, radome) it must line up with.
-        const tex = fuselageTexture({
-            len: 4.75, z0: -2.30, antiGlareZ: -2.08,
-            paintLivery: (g, vOf) => {
-                // the top edge descends in one continuous slope all the way forward, meeting the
-                // underbelly right before the radome; no flat run along the nose
-                const top = z => liveryCurve(z, [[-2.28, 0.015], [-1.341, 0.250]]);
-                const bot = z => liveryCurve(z, [[-1.843, 0], [-1.341, 0.187]]);
-                paintSweep(g, 512, 1024, vOf, -2.32, 1.765, top, bot, NOAA_LIV.navy);
-                strokeSweep(g, 512, 1024, vOf, -2.32, 1.765, z => top(z) + 0.0155, NOAA_LIV.sky, 6.5);
-            },
-            windows: [{ z: -0.747 }, { z: -0.336, drop: true }, { z: 0.075 }, { z: 0.440 }, { z: -1.25, side: 'right' }],
-            windowStyle: 'oval',
-            tailWrap: { zTop: 1.372, slope: 1.37 },
-            reg: { text: reg, z: 1.683, u: 0.235, color: '#ffffff', px: 14 },
-            // centered in the TRUE midpoint of the two forward bubble meshes (-1.55/-1.25),
-            // sized well under their 0.236 gap so clear white shows on both sides
-            emblem: { z: -1.40, side: 'left', r: 16 }
+    // Cockpit glazing for the WP-3D, drawn in (degrees from the crown, station z) so every pane is
+    // where the photos put it: center pane, a raked pane each side, the big side window, and the
+    // small eyebrow above it. Transparent between panes, so the hull paint shows through.
+    // (P3_BIRD: the fin's gull, traced off a square-on photo of the airplane.)
+    const P3_BIRD = [[0.044, 0.338], [0.047, 0.397], [0.082, 0.437], [0.136, 0.449], [0.214, 0.434], [0.311, 0.385], [0.401, 0.323], [0.47, 0.279], [0.541, 0.259], [0.608, 0.262], [0.659, 0.288], [0.697, 0.335], [0.726, 0.397], [0.774, 0.459], [0.844, 0.495], [0.926, 0.484], [0.873, 0.465], [0.832, 0.422], [0.773, 0.36], [0.717, 0.307], [0.672, 0.27], [0.7, 0.248], [0.641, 0.241], [0.592, 0.217], [0.554, 0.186], [0.5, 0.172], [0.46, 0.181], [0.505, 0.197], [0.539, 0.224], [0.468, 0.236], [0.387, 0.267], [0.297, 0.313], [0.199, 0.357], [0.119, 0.37], [0.068, 0.36]];
+    const P3_GLASS = { z0: -2.350, z1: -1.99, arc: 84 };
+    function p3GlassTexture() {
+        const W = 2048, H = 720, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d'); g.lineJoin = 'round';
+        const X = a => W * (a + P3_GLASS.arc) / (2 * P3_GLASS.arc), Y = z => H * (z - P3_GLASS.z0) / (P3_GLASS.z1 - P3_GLASS.z0);
+        // the aft edge of the nose's anti-glare paint is drawn here, at this texture's finer
+        // resolution, so the line where it meets the windshield is clean
+        const foot = [[0, -2.2445], [14, -2.2420], [28, -2.2285], [40, -2.2140], [48.5, -2.2060]];
+        g.fillStyle = NOAA_LIV.black; g.beginPath(); g.moveTo(X(-41.5), Y(-2.36));
+        // side edge straight up to the corner, then one smooth curve along the foot of the glass
+        g.lineTo(X(-48.5), Y(-2.206));
+        for (let a = -48.5; a <= 48.5; a += 0.5) g.lineTo(X(a), Y(curveAt(foot, Math.abs(a))));
+        g.lineTo(X(41.5), Y(-2.36)); g.closePath(); g.fill();
+        // glass only, with slightly rounded corners; the white hull between the panes is the framing
+        const pane = pts => [1, -1].forEach(m => {
+            g.beginPath(); pts.forEach(([a, z], i) => g[i ? 'lineTo' : 'moveTo'](X(a * m), Y(z))); g.closePath();
+            g.fillStyle = g.strokeStyle = '#1a232c'; g.lineWidth = 7; g.stroke(); g.fill();
         });
-        const mats = planeMats(tex, finTexture(0.68, { x0: 0.15, xs: 0.72, c0: 0.24, cs: 0.92 }));
-
-        // hull starts behind the radome; the crown climbs steeply between -2.06 and -1.90 (the
-        // forehead face) with the windshield band following that slope, and the aft body funnels
-        // down to a third of the fuselage thickness where the tail Doppler radar takes over
-        grp.add(bodyLathe([
-            { z: -2.30, r: 0.150, y: -0.030 }, { z: -2.18, r: 0.178, y: -0.020 }, { z: -2.06, r: 0.213, y: -0.009 },
-            { z: -2.01, r: 0.239, y: -0.002 }, { z: -1.95, r: 0.246, y: 0 }, { z: -1.55, r: 0.25, y: 0 }, { z: -0.60, r: 0.25, y: 0 },
-            { z: 0.60, r: 0.25, y: 0 }, { z: 1.20, r: 0.22, y: 0.02 }, { z: 1.80, r: 0.16, y: 0.07 },
-            { z: 2.20, r: 0.115, y: 0.105 }, { z: 2.45, r: 0.086, y: 0.125 }
-        ], mats.hull, 48));
-
-        // glossy black radome: a SHORT, rounded nose bulb (not a long Concorde point), its base
-        // radius matching the hull's front station so the paint just changes color at the seam, and
-        // it blunts to a rounded tip close ahead of the windshield
-        const radomeMat = new THREE.MeshPhongMaterial({ color: 0x121417, shininess: 95 });
-        grp.add(bodyLathe([
-            { z: -2.45, r: 0.058, y: -0.052 }, { z: -2.41, r: 0.100, y: -0.046 }, { z: -2.36, r: 0.129, y: -0.039 },
-            { z: -2.31, r: 0.145, y: -0.033 }, { z: -2.27, r: 0.150, y: -0.030 }
-        ], radomeMat, 32));
-        // the lathe is an open surface, so a rounded cap closes the blunt radome tip
-        const radomeTip = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), radomeMat);
-        radomeTip.position.set(0, -0.052, -2.45); grp.add(radomeTip);
-
-        // wraparound windshield glass standing near-vertically on the steep forehead (a real
-        // P-3 windshield is upright with only a slight rake), with the two corner roof panes
-        // eyebrows arg is false: the small corner eyebrow windows are omitted for now (they read
-        // worse than without at this scale); the eyebrow-drawing branch in windshieldTexture stays
-        // for a future pass.
-        addWindshieldBand(grp, [
-            { z: -2.065, r: 0.209, y: -0.011 }, { z: -2.02, r: 0.245, y: -0.003 }, { z: -1.96, r: 0.254, y: 0.001 }
-        ], 0.62, [0.31, 0.5, 0.69], false);
-
-        // instrumented nose boom (gust probe): finely candy-striped, exiting from the SIDE of
-        // the nose (the radome's starboard flank) with a touch of up-tilt
-        const boomGrp = new THREE.Group();
-        boomGrp.position.set(0.10, -0.035, -2.34); boomGrp.rotation.x = 0.05;
-        const boomRed = new THREE.MeshPhongMaterial({ color: 0xd23b2f, shininess: 40 });
-        const boomSegs = 14, boomLen = 0.60, segLen = boomLen / boomSegs;
-        for (let bi = 0; bi < boomSegs; bi++) {
-            const f0 = bi / boomSegs, f1 = (bi + 1) / boomSegs;
-            const seg = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.009 + 0.005 * (1 - f1), 0.009 + 0.005 * (1 - f0), segLen, 10),
-                bi % 2 ? mats.white : boomRed);
-            seg.rotation.x = Math.PI / 2;
-            seg.position.set(0, 0, -(bi + 0.5) * segLen);
-            boomGrp.add(seg);
-        }
-        grp.add(boomGrp);
-
-        // wings, low mounted with slight sweep and dihedral; flap/aileron grooves on both faces
-        const wing = { rootChord: 0.68, tipChord: 0.30, halfSpan: 2.22, sweepDeg: 5, dihedralDeg: 5.5, thick: 0.11, mat: mats.white, root: { x: 0, y: -0.17, z: -0.55 }, grooves: { hinge: 0.72, seps: [0.13, 0.59, 0.97] } };
-        grp.add(wingPanel({ ...wing, side: 1 }));
-        grp.add(wingPanel({ ...wing, side: -1 }));
-
-        // horizontal stabilizers, navy like the rest of the WP-3D tail, with the elevator groove
-        const htail = { rootChord: 0.50, tipChord: 0.22, halfSpan: 0.80, sweepDeg: 8, dihedralDeg: 0, thick: 0.09, mat: mats.white, root: { x: 0, y: 0.12, z: 2.02 }, grooves: { hinge: 0.65, seps: [0.13, 0.97], base: NOAA_LIV.navy, line: '#12336b' } };
-        grp.add(wingPanel({ ...htail, side: 1 }));
-        grp.add(wingPanel({ ...htail, side: -1 }));
-
-        // fin with the bird decal; a long root chord plus the dorsal fillet slope the tail down
-        // into the fuselage instead of standing off it
-        const fin = finPanel({ height: 0.88, rootChord: 1.02, tipChord: 0.34, sweepDeg: 35, thick: 0.07, mat: mats.fin });
-        fin.position.set(0, 0.14, 1.55); grp.add(fin);
-        // flag ahead of the rudder hinge line, so the rudder groove never cuts through it
-        addFinFlags(grp, { halfThick: 0.033, y: 0.86, z: 2.19 });
-        // Dorsal fillet: a tall spine fairing whose trailing edge runs up the fin's leading edge and
-        // OVERLAPS into the fin (TE reaches z~1.61 at the base, past the fin LE at z 1.55, and follows
-        // the fin's aft sweep up to ~60% of fin height), so the two panels connect with no gap/notch
-        // and the tall fin fairs continuously into the roof spine.
-        const dorsal = finPanel({ height: 0.52, rootChord: 0.75, tipChord: 0.06, sweepDeg: 64, thick: 0.055, mat: mats.navy });
-        dorsal.position.set(0, 0.15, 0.86); grp.add(dorsal);
-
-        // tail Doppler radar: a stub a third of the fuselage's thickness that the funneled aft
-        // body flows straight into; navy like the rest of the WP-3D tail
-        const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.085, 0.42, 18), mats.navy);
-        boom.rotation.x = Math.PI / 2; boom.position.set(0, 0.128, 2.66); grp.add(boom);
-        const boomCap = new THREE.Mesh(new THREE.SphereGeometry(0.076, 14, 12), mats.navy);
-        boomCap.position.set(0, 0.128, 2.87); grp.add(boomCap);
-
-        // the MMR: the big circular black radar disk on the FORWARD underbelly, well forward toward
-        // the nose (between the wing and the navy nose wrap); it hangs proud below the belly so the
-        // dome reads clear of the hull rather than half-sunk into it
-        const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 30, 20), radomeMat);
-        belly.scale.set(0.23, 0.075, 0.30); belly.position.set(0, -0.30, -1.5); grp.add(belly);
-
-        // four turboprops: nacelles hang forward of and below the wing, inners longer (gear bays)
-        [[0.55, 1.0], [1.08, 0.78]].forEach(([xs, lenF]) => {
-            [1, -1].forEach(side => {
-                const x = xs * side, wingY = -0.17 + Math.tan(5.5 * Math.PI / 180) * xs;
-                const nac = bodyLathe([
-                    { z: 0, r: 0.068 }, { z: 0.05, r: 0.095 }, { z: 0.42, r: 0.10 },
-                    { z: 0.42 + 0.30 * lenF, r: 0.078 }, { z: 0.42 + 0.53 * lenF, r: 0.028 }
-                ], mats.white, 20);
-                nac.position.set(x, wingY - 0.03, -0.98);
-                grp.add(nac);
-                const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.16), mats.dark);
-                scoop.position.set(x, wingY + 0.075, -0.86); grp.add(scoop);
-                // raised exhaust fairing running aft from each nacelle over the wing's upper
-                // surface to the trailing edge, ending in the dark turbine outlet
-                const fairLen = xs < 1 ? 0.24 : 0.20, fairZ = xs < 1 ? -0.10 : -0.16;
-                const fairY = wingY + (xs < 1 ? 0.062 : 0.052);
-                const fair = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mats.white);
-                fair.scale.set(0.055, 0.032, fairLen); fair.position.set(x, fairY, fairZ);
-                grp.add(fair);
-                const outlet = new THREE.Mesh(new THREE.CircleGeometry(0.024, 12), mats.dark);
-                outlet.position.set(x, fairY + 0.004, fairZ + fairLen * 0.96);
-                outlet.rotation.x = -0.35; grp.add(outlet);
-                const prop = buildProp({ bladeLen: 0.26, bladeW: 0.055, spinnerR: 0.055, spinnerLen: 0.14, spinnerMat: mats.black }, mats);
-                prop.position.set(x, wingY - 0.03, -1.00);
-                grp.add(prop); planeSpinners3D.push(prop);
-            });
-        });
-
-        // dark walkway strips over the inner wing panels
-        [1, -1].forEach(side => {
-            const walk = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.004, 0.42), mats.dark);
-            walk.position.set(side * 0.36, -0.122, -0.22); grp.add(walk);
-        });
-        // red anti-collision beacon on the spine
-        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0xd23b2f }));
-        beacon.position.set(0, 0.255, -0.15); grp.add(beacon);
-
-        // bubble observation windows protruding from the hull sides. front (-1.55) and aft (0.95) are
-        // on both sides; the middle station (-1.25) is a bubble on the PORT (left, side -1) side only,
-        // and a regular cabin window on the STARBOARD (right, side 1) side (the real WP-3D asymmetry),
-        // painted right-only via the { z: -1.25, side: 'right' } entry in the windows spec above.
-        [[-1.55, false], [-1.25, true], [0.95, false]].forEach(([z, portOnly]) => {
-            [1, -1].forEach(side => {
-                if (portOnly && side === 1) return;   // side 1 is starboard (right): its middle bubble is a window instead
-                const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), mats.black);
-                bubble.scale.set(0.55, 1, 1);
-                bubble.position.set(side * 0.245, 0.055, z);
-                grp.add(bubble);
-            });
-        });
-
-        addAntennas(grp, mats.white, [[-1.2, 0.25, true], [-0.4, 0.25, true], [0.8, 0.24, true]]);
-        return grp;
-    }
-
-    // Aft nacelle livery: navy upper half with sky pinstripes along its edges, white below; the
-    // starboard nacelle carries the registration in the navy field on its outboard face.
-    function nacelleTexture(regText) {
-        const W = 256, H = 128;
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-        const g = cv.getContext('2d');
-        g.fillStyle = NOAA_LIV.white; g.fillRect(0, 0, W, H);
-        g.fillStyle = NOAA_LIV.navy; g.fillRect(W * 0.25, 0, W * 0.50, H);
-        g.fillStyle = NOAA_LIV.sky;
-        g.fillRect(W * 0.235, 0, W * 0.018, H); g.fillRect(W * 0.747, 0, W * 0.018, H);
-        if (regText) {
-            g.fillStyle = '#ffffff'; g.font = 'bold 16px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-            g.save(); g.translate(W * 0.35, H * 0.45);
-            g.rotate(Math.PI / 2); g.scale(-1, 1.5);
-            g.fillText(regText, 0, 0); g.restore();
-        }
+        pane([[0, -2.236], [12.5, -2.234], [11, -2.180], [0, -2.180]]);
+        pane([[17.5, -2.232], [44, -2.198], [32.5, -2.143], [15, -2.176]]);
+        pane([[54.5, -2.180], [38.5, -2.128], [50, -2.057], [70.5, -2.063]]);
+        pane([[31, -2.106], [29.5, -2.050], [42.5, -2.043]]);
         return makePlaneTexture(cv);
     }
 
-    // Gulfstream IV-SP (NOAA49): swept wings with winglets, twin aft nacelles, T-tail, and the
-    // tail Doppler radar tube out the tail cone.
-    function buildGIVModel(reg) {
+    // The long low fairing that runs up the spine into the fin. top = [z, height] along the crown;
+    // each cross-section is a narrow rounded ridge, widest where it sits on the hull. It is white up
+    // to the edge curve ([z, y]), then navy, where the fin's paint sweeps forward onto it.
+    function dorsalFairing(top, crownY, edge) {
+        const n = 34, z0 = top[0][0], z1 = top[top.length - 1][0], prof = [[-1, 0], [-0.86, 0.22], [-0.62, 0.52], [-0.36, 0.82], [0, 1], [0.36, 0.82], [0.62, 0.52], [0.86, 0.22], [1, 0]];
+        const loops = [];
+        for (let i = 0; i <= n; i++) {
+            const f = i / n, z = z0 + (z1 - z0) * f, h = curveAt(top, z), w = 0.012 + 0.030 * Math.min(1, f * 2.0) - 0.010 * Math.max(0, f - 0.75) / 0.25;
+            loops.push(prof.map(([x, y]) => new THREE.Vector3(x * w, crownY(z) - 0.03 + (h + 0.03) * y, z)));
+        }
+        const geo = loftGeometry(loops), pos = geo.attributes.position, uv = geo.attributes.uv, Y0 = 0.18, Y1 = 0.64;
+        for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getZ(i) - z0) / (z1 - z0), (pos.getY(i) - Y0) / (Y1 - Y0));
+        const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        if (!edge) return new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: NOAA_LIV.navy, shininess: 45, side: THREE.DoubleSide }));
+        const g = cv.getContext('2d'); g.fillStyle = NOAA_LIV.white; g.fillRect(0, 0, W, H);
+        g.fillStyle = NOAA_LIV.navy; g.beginPath(); g.moveTo(W, 0);
+        const e = edge.map(([z, y]) => ({ z: y, r: z })), y0 = edge[0][1], y1 = edge[edge.length - 1][1];
+        g.lineTo(W * (edge[0][0] - 0.02 - z0) / (z1 - z0), 0);
+        for (let i = 0; i <= 40; i++) { const y = y0 + (y1 - y0) * i / 40; g.lineTo(W * (stationAt(e, y).r - z0) / (z1 - z0), H * (y - Y0) / (Y1 - Y0)); }
+        g.lineTo(W, H); g.closePath(); g.fill();
+        return new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ map: makePlaneTexture(cv), shininess: 45, side: THREE.DoubleSide }));
+    }
+
+    // WP-3D Orion (NOAA42/NOAA43). Proportions follow the P-3 flight manual (span 99 ft 8 in, fin top
+    // 24 ft 4 in above the lower skin beneath it, 13 ft 6 in props) at about 6.6 m per model unit;
+    // stations and paint edges were measured off a square-on side photo of the airplane in its
+    // current livery, with other photos for the front and the far side.
+    function buildP3Model(reg) {
         const grp = new THREE.Group();
-        // livery: one navy sweep, drawn to the N49RF photos. Aft, the navy is well above the
-        // tail radar (the tail cone is white at the TDR's level); going forward the sweep
-        // narrows into a THIN band diving diagonally across the side at about the fifth window,
-        // then runs forward as the navy underbelly, ending where the two sides' diagonals
-        // CONVERGE under the belly still at thickness (a blunt rounded stop under the flight
-        // deck, not a hairline pinch; white under the nose). The sky stripe is bold and runs
-        // the navy's upper edge the whole way. Registration is on the starboard engine
-        // nacelle, not the hull.
-        // The texture's z frame MUST match the hull lathe's station span (-2.06..1.98), because
-        // bodyLathe maps texture v to the lathe's own z fraction; a nominal frame here shifts
-        // every painted feature away from the 3D geometry it must line up with.
+        // One continuous hull from the radome tip to the tail radar. The crown runs dead straight aft
+        // of the cockpit and the belly sweeps up to meet the tail, as on the real airplane.
+        const hull = [
+            { z: -2.522, r: 0.0115, y: -0.1094 }, { z: -2.519, r: 0.0245, y: -0.1091 }, { z: -2.514, r: 0.0369, y: -0.1083 }, { z: -2.505, r: 0.0519, y: -0.1069 },
+            { z: -2.488, r: 0.0682, y: -0.1045 }, { z: -2.462, r: 0.0866, y: -0.1009 }, { z: -2.432, r: 0.1038, y: -0.0968 }, { z: -2.376, r: 0.1282, y: -0.0899 },
+            { z: -2.319, r: 0.1467, y: -0.0837 }, { z: -2.25, r: 0.1625, y: -0.0785 }, { z: -2.207, r: 0.185, y: -0.0565 }, { z: -2.15, r: 0.211, y: -0.0325 }, { z: -2.094, r: 0.23, y: -0.0165 }, { z: -2.038, r: 0.242, y: -0.007 },
+            { z: -1.97, r: 0.249, y: -0.001 }, { z: -1.88, r: 0.25, y: 0 }, { z: 0.88, r: 0.25, y: 0 }, { z: 1.174, r: 0.2385, y: 0.0115 },
+            { z: 1.512, r: 0.1985, y: 0.0505 }, { z: 1.737, r: 0.1735, y: 0.0695 }, { z: 1.962, r: 0.147, y: 0.085 }, { z: 2.16, r: 0.123, y: 0.0935 },
+            { z: 2.3, r: 0.116, y: 0.0945 }, { z: 2.52, r: 0.113, y: 0.0945 }, { z: 2.56, r: 0.109, y: 0.0942 }, { z: 2.638, r: 0.087, y: 0.0935 },
+            { z: 2.695, r: 0.065, y: 0.093 }, { z: 2.751, r: 0.0405, y: 0.0925 }, { z: 2.825, r: 0.0085, y: 0.092 }
+        ];
+        const HZ0 = hull[0].z, HLEN = hull[hull.length - 1].z - HZ0;
+        const crownY = z => { const s = stationAt(hull, z); return s.y + s.r; };
+
+        // Livery, as u (0 belly, 0.25 mid side, 0.5 crown) against station: the light-blue stripe comes
+        // to a point under the cockpit, runs level along the side and then sweeps up over the crown
+        // into the fin; navy fills in below it, wraps the nose underside, and takes the whole tail.
+        // The lower hull between them is the same light gray as the wings and nacelles.
+        const skyTop = [[-2.161, 0.1642], [-2.094, 0.1877], [-1.981, 0.2196], [-1.868, 0.2395], [-1.756, 0.2485], [-1.502, 0.2515], [-0.319, 0.2509], [-0.066, 0.2493], [0.16, 0.2575], [0.357, 0.267], [0.475, 0.2727], [0.61, 0.2872], [0.836, 0.3176], [0.948, 0.3369], [1.061, 0.3602], [1.174, 0.3949], [1.262, 0.5]];
+        const skyLow = [[-2.161, 0.1621], [-2.094, 0.1813], [-1.981, 0.2047], [-1.868, 0.2196], [-1.756, 0.2258], [-1.502, 0.2288], [-0.319, 0.2294], [-0.066, 0.2277], [0.16, 0.2334], [0.357, 0.2429], [0.475, 0.2493], [0.61, 0.2636], [0.836, 0.2984], [0.948, 0.3192], [1.061, 0.3454], [1.174, 0.3826], [1.275, 0.5]];
+        const navyTop = [[-2.246, 0.0099], [-2.207, 0.0849], [-2.15, 0.13], [-2.094, 0.1614], [-1.981, 0.1913], [-1.868, 0.2067], [-1.756, 0.2123], [-1.502, 0.2154], [-0.122, 0.2153], [0.16, 0.2189], [0.357, 0.2285], [0.475, 0.2368], [0.61, 0.2492], [0.836, 0.2853], [0.948, 0.3086], [1.061, 0.3332], [1.174, 0.3687], [1.3, 0.5]];
+        const navyLow = [[-1.705, 0], [-1.69, 0.06], [-1.655, 0.115], [-1.6, 0.155], [-1.5, 0.185], [-1.35, 0.203], [-1.2, 0.2125], [-0.4, 0.2125], [-0.15, 0.1872], [0.385, 0.1834], [0.948, 0.18], [1.174, 0.1641], [1.399, 0.0967], [1.505, 0]];
+        const oval = { rz: 0.026, rc: 0.032 };
         const tex = fuselageTexture({
-            len: 4.04, z0: -2.06, antiGlareZ: null,
+            len: HLEN, z0: HZ0, antiGlareZ: null,
             paintLivery: (g, vOf) => {
-                // the belly stripe holds full thickness to its forward end, then drops to the
-                // seam over a very short run: two solid thick bands meeting bluntly, no point
-                // The diagonal is a LONG thin straight slit cutting across most of the side,
-                // its upper edge passing through the second window from the aft; at the
-                // forward belly the two sides' slits come together and wrap into a beret cap
-                // on the LOWER PORT flank (the port side carries a rounded bulge, the
-                // starboard slit dives to the seam and feeds into it). The port side also
-                // samples the sweep shifted aft so the navy wraps the crown like wallpaper,
-                // the shift ramping to zero toward the nose so the cap stays joined.
-                const base = z => liveryCurve(z, [[-1.82, 0.005], [-1.42, 0.09], [-0.62, 0.285], [0.50, 0.50]]);
-                const cap = z => liveryCurve(z, [[-1.92, 0.01], [-1.66, 0.14], [-1.38, 0.16], [-1.05, 0.07], [-0.85, 0]]);
-                const top = (z, port) => port ? Math.max(base(z), cap(z)) : base(z);
-                const bot = z => liveryCurve(z, [[-1.38, 0], [-1.10, 0.045], [-0.66, 0.20], [0.35, 0.355], [0.90, 0.31], [1.773, 0.32]]);
-                const wrapShift = z => { const t = Math.max(0, Math.min(1, (z + 0.9) / 1.0)); return 0.28 * t * t * (3 - 2 * t); };
-                paintSweep(g, 512, 1024, vOf, -1.94, 1.98, top, bot, NOAA_LIV.navy, wrapShift);
-                strokeSweep(g, 512, 1024, vOf, -1.92, 1.698, (z, mi) => Math.min(top(z, mi) + 0.009, 0.492), NOAA_LIV.sky, 9, wrapShift);
+                const at = pts => z => curveAt(pts, z), low = at(navyLow);
+                paintBand(g, vOf, -1.70, 1.51, z => low(z) + 0.012, () => -0.002, NOAA_LIV.gray);
+                paintBand(g, vOf, -2.30, 2.84, z => at(navyTop)(z) + (z > 1.299 ? 0.02 : 0), z => low(z) - 0.002, NOAA_LIV.navy);
+                paintBand(g, vOf, skyTop[0][0], 1.275, at(skyTop), at(skyLow), NOAA_LIV.sky);
+                // black radome with its raked edge; over the nose the anti-glare paint carries on aft
+                // and stops exactly at the foot of the windshield
+                const W = 512, H = 1024, U = a => W * (0.5 + a / 360);
+                g.fillStyle = NOAA_LIV.black; g.beginPath(); g.moveTo(0, 0);
+                const rim = [[180, -2.246], [150, -2.258], [119, -2.280], [85, -2.314], [58, -2.331], [41, -2.336], [44.5, -2.262], [44, -2.235], [30, -2.245], [12, -2.258], [0, -2.262]];
+                rim.forEach(([a, z]) => g.lineTo(U(-a), vOf(z) * H));
+                rim.slice().reverse().forEach(([a, z]) => g.lineTo(U(a), vOf(z) * H));
+                g.lineTo(W, 0); g.closePath(); g.fill();
+                // red line in the plane of the inboard props, and the outline of the port cabin door
+                g.strokeStyle = '#c23a34'; g.lineWidth = 1.6;
+                [0.055, 0.945].forEach((u, i) => { g.beginPath(); g.moveTo(W * u, vOf(-1.280) * H); g.lineTo(W * (u + (i ? -0.135 : 0.135)), vOf(-1.280) * H); g.stroke(); });
+                g.strokeStyle = 'rgba(58,68,80,0.75)'; g.lineWidth = 1.1;   // just ahead of the aft bubble window
+                g.strokeRect(W * 0.626, vOf(0.366) * H, W * 0.196, (vOf(0.466) - vOf(0.366)) * H);
             },
-            windows: [{ z: -1.266 }, { z: -1.050 }, { z: -0.833 }, { z: -0.617 }, { z: -0.400 }, { z: -0.184 }],
-            windowStyle: 'circle', windowR: 6,
-            emblem: { z: -1.407, side: 'right', r: 22, u: 0.325 }
+            // framed cabin windows: a small round one behind the cockpit on both sides, the overwing exit
+            // set lower, and one more on starboard where the port side has the cabin door
+            windowStyle: 'framed',
+            windows: [
+                { z: -2.004, rz: 0.018, rc: 0.018, u: 0.321 }, { z: -0.426, ...oval, u: 0.291 }, { z: -0.116, ...oval, u: 0.247 }, { z: 0.047, ...oval, u: 0.270 }, { z: 0.415, ...oval, u: 0.270, side: 'right' }
+            ],
+            reg: { text: reg, z: 1.225, u: 0.250, color: '#ffffff', px: 13.5, hs: 1.9 },
+            emblem: { z: -1.405, side: 'both', r: 27, u: 0.330, aspect: 0.59 }
         });
-        const mats = planeMats(tex, finTexture(0.66, { x0: 0.18, xs: 0.62, c0: 0.22, cs: 1.0 }));
+        const mats = planeMats(tex, finTexture(0.70, { trueChord: true, outline: P3_BIRD, sharp: [0, 15, 20, 21, 25, 28] }));
+        grp.add(bodyLathe(smoothStations(hull, 6), mats.hull, 72));
+        const radomeMat = new THREE.MeshPhongMaterial({ color: NOAA_LIV.black, shininess: 85 });
+        // small caps closing the hull's two open ends
+        [[-2.5216, -0.1094, new THREE.MeshPhongMaterial({ color: NOAA_LIV.black, shininess: 5, specular: 0x000000 })], [2.824, 0.092, mats.navy]].forEach(([z, y, m]) => {
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(z < 0 ? 0.0122 : 0.0088, 20, 14), m);
+            cap.position.set(0, y, z); if (z < 0) cap.scale.z = 0.08; grp.add(cap);
+        });
 
-        // nose tapers to a ROUNDED POINT (a small cap, not the WP-3D's radome bulb and not a
-        // blunt blob) and runs a plateau; the forehead then rises abruptly so the windshield
-        // stands up as a real visor, more raked than the WP-3D's but not lying along the nose
-        grp.add(bodyLathe([
-            { z: -2.06, r: 0.018, y: -0.052 }, { z: -2.00, r: 0.052, y: -0.050 }, { z: -1.94, r: 0.080, y: -0.047 },
-            { z: -1.88, r: 0.098, y: -0.0445 }, { z: -1.82, r: 0.110, y: -0.0415 }, { z: -1.76, r: 0.116, y: -0.038 },
-            { z: -1.74, r: 0.118, y: -0.037 },
-            { z: -1.64, r: 0.153, y: -0.017 },
-            { z: -1.55, r: 0.176, y: -0.007 }, { z: -1.40, r: 0.186, y: -0.001 },
-            { z: -1.20, r: 0.190, y: 0 }, { z: 0.65, r: 0.19, y: 0 },
-            { z: 1.25, r: 0.155, y: 0.03 }, { z: 1.70, r: 0.10, y: 0.068 }, { z: 1.98, r: 0.066, y: 0.086 }
-        ], mats.hull, 48));
-        // rounded cap closing the point
-        const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), mats.white);
-        noseTip.position.set(0, -0.052, -2.06); grp.add(noseTip);
+        // cockpit glass, a skin's thickness proud of the hull and riding its own curve
+        const glassZ = []; for (let i = 0; i <= 24; i++) glassZ.push(P3_GLASS.z0 + (P3_GLASS.z1 - P3_GLASS.z0) * i / 24);
+        const glassArc = P3_GLASS.arc * Math.PI / 180;
+        const glass = bodyLathe(glassZ.map(z => { const s = stationAt(hull, z); return { z, r: s.r + 0.004 * Math.min(1, (z - P3_GLASS.z0) / 0.06), y: s.y }; }),
+            new THREE.MeshPhongMaterial({ map: p3GlassTexture(), shininess: 90, transparent: true, depthWrite: false }), 64, Math.PI - glassArc, glassArc * 2);
+        glass.renderOrder = 1; grp.add(glass);
 
-        // wraparound windshield following the forehead rise, kept SHORT vertically and a touch
-        // prouder of the skin at its base so it reads as a defined brow over the nose, like
-        // the WP-3D's (the gulfPanes texture carries the pane shapes); the band's aft station
-        // settles back flush with the hull, so the glass fairs smoothly into the fuselage
-        // instead of ending on a ledge
-        addWindshieldBand(grp, [
-            { z: -1.74, r: 0.128, y: -0.036 }, { z: -1.66, r: 0.157, y: -0.020 },
-            { z: -1.585, r: 0.178, y: -0.009 }, { z: -1.50, r: 0.1815, y: -0.004 }
-        ], 0.80, null, false, true);
+        // gust probe: a white tapered root on the starboard side below the cockpit window, running
+        // forward past the radome, its outer half candy-striped
+        const probe = new THREE.Group(); probe.position.set(0.172, -0.035, -2.10);
+        const rootLen = 0.40, stripes = 18, segLen = 0.50 / stripes;
+        const probeRoot = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.026, rootLen, 16), mats.white);
+        probeRoot.rotation.x = -Math.PI / 2; probeRoot.position.z = -rootLen / 2; probe.add(probeRoot);
+        const probeRed = new THREE.MeshPhongMaterial({ color: 0xc23a34, shininess: 40 });
+        for (let i = 0; i < stripes; i++) {
+            const r = f => 0.0125 - 0.0055 * f;
+            const seg = new THREE.Mesh(new THREE.CylinderGeometry(r((i + 1) / stripes), r(i / stripes), segLen, 12), i % 2 ? mats.white : probeRed);
+            seg.rotation.x = -Math.PI / 2; seg.position.z = -rootLen - (i + 0.5) * segLen; probe.add(seg);
+        }
+        if (reg !== 'N43RF') grp.add(probe);
 
-        // swept wings + winglets, flap/aileron grooves on both faces
-        const wing = { rootChord: 0.74, tipChord: 0.19, halfSpan: 1.85, sweepDeg: 30, dihedralDeg: 3, thick: 0.09, mat: mats.white, root: { x: 0, y: -0.13, z: -0.48 }, grooves: { hinge: 0.72, seps: [0.14, 0.60, 0.95] } };
+        // wings: 18 ft 11 in root chord tapering to 7 ft 7 in, near-straight, 6 degrees of dihedral
+        const DIH = 6, wingRootY = -0.165;
+        const wing = { rootChord: 0.875, tipChord: 0.35, halfSpan: 2.30, roundTip: 0.03, cull: true, sweepDeg: 3.3, dihedralDeg: DIH, thick: 0.095, mat: mats.gray, root: { x: 0, y: wingRootY, z: -0.82 }, grooves: { hinge: 0.76, seps: [0.13, 0.62, 0.965], base: NOAA_LIV.gray, line: '#737b81' } };
         grp.add(wingPanel({ ...wing, side: 1 }));
         grp.add(wingPanel({ ...wing, side: -1 }));
-        [1, -1].forEach(side => {
-            const wl = finPanel({ height: 0.24, rootChord: 0.19, tipChord: 0.085, sweepDeg: 42, thick: 0.06, mat: mats.white });
-            wl.position.set(side * 1.85, -0.13 + Math.tan(3 * Math.PI / 180) * 1.85, -0.48 + Math.tan(30 * Math.PI / 180) * 1.85);
-            wl.rotation.z = side * -0.32;   // canted outboard
-            grp.add(wl);
-        });
 
-        // wing-to-body fairing, white like the belly
-        const fair = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), mats.white);
-        fair.scale.set(0.14, 0.06, 0.50); fair.position.set(0, -0.155, 0.05); grp.add(fair);
-
-        // twin aft-fuselage nacelles on stub pylons: navy over white with the sky stripe, the
-        // starboard one carrying N49RF on its outboard face
-        [1, -1].forEach(side => {
-            const nacMat = new THREE.MeshPhongMaterial({ map: nacelleTexture(side === 1 ? reg : null), shininess: 55 });
-            const nac = bodyLathe([
-                { z: 0, r: 0.062 }, { z: 0.03, r: 0.098 }, { z: 0.10, r: 0.112 },
-                { z: 0.42, r: 0.115 }, { z: 0.64, r: 0.085 }, { z: 0.80, r: 0.045 }
-            ], nacMat, 22);
-            nac.position.set(side * 0.30, 0.05, 0.92);
-            grp.add(nac);
-            const inlet = new THREE.Mesh(new THREE.CircleGeometry(0.088, 22), mats.black);
-            inlet.position.set(side * 0.30, 0.05, 0.925); inlet.rotation.y = Math.PI; grp.add(inlet);
-            const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28), mats.white);
-            pylon.position.set(side * 0.215, 0.06, 1.24); grp.add(pylon);
-        });
-
-        // T-tail, all navy up to the tail radar: fin decal, navy bullet fairing, navy
-        // stabilizers across the top with darker elevator grooves
-        const fin = finPanel({ height: 0.74, rootChord: 0.62, tipChord: 0.36, sweepDeg: 38, thick: 0.07, mat: mats.fin });
-        fin.position.set(0, 0.13, 1.62); grp.add(fin);
-        // flag ahead of the rudder hinge line, so the rudder groove never cuts through it
-        addFinFlags(grp, { halfThick: 0.031, y: 0.72, z: 2.20 });
-        const finTipZ = 1.62 + Math.tan(38 * Math.PI / 180) * 0.74, finTipY = 0.13 + 0.74;
-        const htail = { rootChord: 0.36, tipChord: 0.16, halfSpan: 0.68, sweepDeg: 25, dihedralDeg: 0, thick: 0.08, mat: mats.white, root: { x: 0, y: finTipY, z: finTipZ }, grooves: { hinge: 0.62, seps: [0.12, 0.94], base: NOAA_LIV.navy, line: '#12336b' } };
+        // tailplane: broad, with the P-3's marked upward tilt
+        const htail = { rootChord: 0.57, tipChord: 0.24, halfSpan: 0.97, roundTip: 0.05, cull: true, sweepDeg: 13.5, dihedralDeg: 8.5, thick: 0.08, mat: mats.navy, root: { x: 0, y: 0.130, z: 1.575 }, grooves: { hinge: 0.66, seps: [0.13, 0.95], base: NOAA_LIV.navy, line: '#0b2450' } };
         grp.add(wingPanel({ ...htail, side: 1 }));
         grp.add(wingPanel({ ...htail, side: -1 }));
-        const bullet = bodyLathe([{ z: -0.10, r: 0.012 }, { z: 0.02, r: 0.038 }, { z: 0.30, r: 0.036 }, { z: 0.46, r: 0.012 }], mats.navy, 14);
-        bullet.position.set(0, finTipY, finTipZ - 0.04); grp.add(bullet);
 
-        // tail Doppler radar: a stub a third of the fuselage's thickness that the funneled tail
-        // cone flows into; white on the G-IV, unlike the WP-3D's navy one
-        const tdr = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.065, 0.36, 16), mats.white);
-        tdr.rotation.x = Math.PI / 2; tdr.position.set(0, 0.088, 2.16); grp.add(tdr);
-        const tdrCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), mats.white);
-        tdrCap.position.set(0, 0.088, 2.34); grp.add(tdrCap);
+        // fin: upright and fairly narrow, trailing edge leaning slightly forward, the NOAA bird spread
+        // across its lower half and the flag above it
+        const finSpec = { height: 0.907, rootChord: 0.825, tipChord: 0.221, sweepDeg: 22.64, thick: 0.075, segs: 8, roundTip: 0.13, tipIn: 0.22, mat: mats.fin };
+        const finBase = { y: 0.14, z: 1.368 };
+        const fin = finPanel(finSpec);
+        fin.position.set(0, finBase.y, finBase.z); grp.add(fin);
+        addFinFlags(grp, { fin: finSpec, base: finBase, y: 0.669, z: 1.727, w: 0.196, h: 0.090 });
 
-        addAntennas(grp, mats.white, [[-1.1, 0.19, true], [0.2, 0.195, true]]);
-        // the whole airframe shrinks toward the real G-IV's proportions against the WP-3D:
-        // smaller in span and diameter, and shorter still along its length; every child
-        // (wings, tail, decals, windshield) moves with it
-        grp.scale.set(0.92, 0.92, 0.81);
+        // dorsal fairing: white, starting well forward on the spine and curving up into the fin's
+        // leading edge about a third of the way up it
+        grp.add(dorsalFairing([[0.554, 0], [0.639, 0.0101], [0.723, 0.0248], [0.836, 0.0445], [0.948, 0.0642], [1.061, 0.0879], [1.174, 0.1149], [1.286, 0.1544], [1.399, 0.2107], [1.455, 0.2501], [1.512, 0.2952], [1.557, 0.3459], [1.585, 0.330], [1.63, 0.240]], crownY, [[1.303, 0.25], [1.343, 0.286], [1.399, 0.348], [1.455, 0.416], [1.512, 0.517], [1.546, 0.585], [1.568, 0.63]]));
+        // stub antenna on the fin tip
+        const finTip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.030, 12), mats.navy);
+        finTip.position.set(0, 1.056, 1.795); grp.add(finTip);
+
+        // (the tail Doppler radome is the end of the hull itself: a cylinder closing to a point)
+
+        // lower fuselage radar: the long flat black dome under the forward belly, on a gray fairing
+        const pedestal = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 22), mats.gray);
+        pedestal.scale.set(0.215, 0.115, 0.35); pedestal.position.set(0, -0.225, -1.33); grp.add(pedestal);
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 28), radomeMat);
+        belly.scale.set(0.235, 0.092, 0.315); belly.position.set(0, -0.338, -1.365); grp.add(belly);
+
+        // four turboprops at 31% and 60% of the half span. The deep oval nacelles straddle the wing and
+        // run on over it to the exhaust at the trailing edge; the black intake is above the hub.
+        [[0.725, -1.280], [1.385, -1.245]].forEach(([xs, pz]) => {
+            [1, -1].forEach(side => {
+                const x = xs * side, y0 = wingRootY + Math.tan(DIH * Math.PI / 180) * xs + 0.028, end = 0.010 - 0.070 * (xs > 1 ? 1 : 0);
+                const nac = bodyLathe(smoothStations([
+                    { z: pz + 0.012, r: 0.076 }, { z: pz + 0.03, r: 0.088 }, { z: pz + 0.10, r: 0.101 }, { z: -0.92, r: 0.110 }, { z: -0.66, r: 0.108, y: 0.004 },
+                    { z: -0.38, r: 0.088, y: 0.018 }, { z: -0.16, r: 0.058, y: 0.030 }, { z: end, r: 0.040, y: 0.034 }
+                ], 5), mats.gray, 36);
+                nac.scale.set(0.90, 1.10, 1); nac.position.set(x, y0, 0); grp.add(nac);
+                const outlet = new THREE.Mesh(new THREE.CircleGeometry(0.0385, 28), mats.dark);
+                outlet.scale.set(0.90, 1.10, 1); outlet.position.set(x, y0 + 0.034 * 1.10, end + 0.0006); grp.add(outlet);
+                const face = new THREE.Mesh(new THREE.CircleGeometry(0.0755, 32), mats.black);
+                face.scale.set(0.90, 1.10, 1); face.rotation.y = Math.PI; face.position.set(x, y0, pz + 0.0125); grp.add(face);
+                // intake scoop: its lip stands above the cowl, black inside, fairing back into the top
+                const scoop = bodyLathe(smoothStations([
+                    { z: pz + 0.030, r: 0.036, y: 0.080 }, { z: pz + 0.045, r: 0.042, y: 0.080 }, { z: pz + 0.16, r: 0.044, y: 0.080 }, { z: pz + 0.34, r: 0.034, y: 0.078 }, { z: pz + 0.52, r: 0.010, y: 0.080 }
+                ], 4), mats.gray, 28);
+                scoop.scale.x = 1.25; scoop.position.set(x, y0, 0); grp.add(scoop);
+                const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.0365, 28), mats.black);
+                mouth.scale.x = 1.25; mouth.rotation.y = Math.PI; mouth.position.set(x, y0 + 0.080, pz + 0.0305); grp.add(mouth);
+                const prop = buildProp({ bladeLen: 0.274, bladeW: 0.066, spinnerR: 0.050, spinnerLen: 0.10, spinnerMat: mats.black }, mats);
+                prop.position.set(x, y0, pz); grp.add(prop); planeSpinners3D.push(prop);
+            });
+        });
+
+        // bubble observation windows bulging from the hull: forward on both sides, aft on both sides.
+        // A thin metal ring, then the dark dome.
+        [[-1.632, 0.054], [0.577, 0.057]].forEach(([z, y]) => {
+            [1, -1].forEach(side => {
+                const s = stationAt(hull, z), ang = Math.asin((y - s.y) / s.r), X = Math.cos(ang) * s.r;
+                [[0.041, 0.009, mats.metal], [0.034, 0.020, mats.black]].forEach(([r, d, m]) => {
+                    const b = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), m);
+                    b.scale.set(d, r, r); b.position.set(side * X, y, z); b.rotation.z = side * ang; grp.add(b);
+                });
+            });
+        });
+
+        // wing-to-body fairing under the hull, and the wingtip position lights (red port, green starboard)
+        const keel = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), mats.gray);
+        keel.scale.set(0.225, 0.085, 0.60); keel.position.set(0, -0.185, -0.39); grp.add(keel);
+        [[1, 0x2fae5a], [-1, 0xd23b2f]].forEach(([side, c]) => {
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.010, 12, 10), new THREE.MeshBasicMaterial({ color: c }));
+            lamp.scale.z = 2.2; lamp.position.set(side * 2.288, wingRootY + Math.tan(DIH * Math.PI / 180) * 2.288, -0.55); grp.add(lamp);
+        });
+
+        // red anti-collision beacon and the antennas on the spine
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), new THREE.MeshBasicMaterial({ color: 0xd23b2f }));
+        beacon.position.set(0, 0.254, -0.15); grp.add(beacon);
+        addAntennas(grp, mats.white, [[-0.62, 0.25, true], [0.40, 0.25, true]]);
+        // the tall raked blade behind the cockpit, and a small round dome aft of it
+        const blade = finPanel({ height: 0.075, rootChord: 0.050, tipChord: 0.026, sweepDeg: 30, thick: 0.10, roundTip: 0.15, mat: mats.white });
+        blade.position.set(0, 0.246, -1.64); grp.add(blade);
+        const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.021, 0.022, 20), mats.white);
+        dome.position.set(0, 0.258, -1.02); grp.add(dome);
+        return grp;
+    }
+
+    // Gulfstream IV-SP (NOAA49), built in meters: z back from the nose tip, y up from the cabin
+    // window line, x out from the centerline. The points were solved from six photos of the airplane
+    // in its current livery, scaled to the published 77 ft 10 in span, then drawn at the WP-3D's
+    // 6.6 m per model unit so the two airplanes are in true proportion to each other.
+    const GIV = { u: 6.6, z: m => (m - 13.2) / 6.6, y: m => (m + 0.17) / 6.6, l: m => m / 6.6 };
+    // the fin's gull, traced off a side photo: [chord fraction, height fraction]
+    const GIV_BIRD = [[0.973, 0.622], [0.897, 0.638], [0.835, 0.616], [0.802, 0.569], [0.797, 0.497], [0.792, 0.426], [0.768, 0.366], [0.731, 0.338], [0.681, 0.336], [0.614, 0.366], [0.528, 0.425], [0.43, 0.495], [0.326, 0.565], [0.235, 0.612], [0.146, 0.635], [0.095, 0.627], [0.073, 0.587], [0.076, 0.512], [0.109, 0.529], [0.172, 0.534], [0.242, 0.513], [0.334, 0.46], [0.426, 0.401], [0.521, 0.35], [0.605, 0.312], [0.689, 0.296], [0.668, 0.265], [0.625, 0.253], [0.682, 0.237], [0.734, 0.255], [0.765, 0.296], [0.81, 0.307], [0.875, 0.314], [0.838, 0.329], [0.791, 0.331], [0.808, 0.366], [0.843, 0.402], [0.861, 0.45], [0.868, 0.521], [0.882, 0.581], [0.926, 0.61]];
+
+    // Oval-section body along z from stations [z, half width, top, bottom] in meters.
+    function givOvalLoft(st, mat) {
+        const n = 28, at = k => z => curveAt(st.map(s => [s[0], s[k]]), z), loops = [];
+        for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < 4 + (i === st.length - 2 ? 1 : 0); k++) {
+            const z = st[i][0] + (st[i + 1][0] - st[i][0]) * k / 4, a = at(1)(z), t = at(2)(z), b = at(3)(z), loop = [];
+            for (let j = 0; j < n; j++) { const q = 2 * Math.PI * j / n; loop.push(new THREE.Vector3(GIV.l(a * Math.sin(q)), GIV.y((t + b) / 2 - (t - b) / 2 * Math.cos(q)), GIV.z(z))); }
+            loops.push(loop);
+        }
+        return new THREE.Mesh(loftGeometry(loops), mat);
+    }
+
+    // Engine cowl paint: navy over white with the sky stripe between, and the registration on the
+    // outboard face of both engines.
+    function givCowlTexture(reg, side, z0, z1) {
+        const W = 1024, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d'), Yv = z => H * (z - z0) / (z1 - z0);
+        g.fillStyle = NOAA_LIV.white; g.fillRect(0, 0, W, H);
+        const band = (lo0, lo1, hi0, hi1, c) => [u => u, u => 1 - u].forEach(m => {
+            g.fillStyle = c; g.beginPath();
+            g.moveTo(W * m(lo0), 0); g.lineTo(W * m(lo1), H); g.lineTo(W * m(hi1), H); g.lineTo(W * m(hi0), 0); g.closePath(); g.fill();
+        });
+        band(0.226, 0.254, 0.501, 0.501, NOAA_LIV.navy);
+        band(0.176, 0.192, 0.206, 0.233, NOAA_LIV.sky);
+        g.fillStyle = '#ffffff'; g.font = 'bold 74px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
+        g.save(); g.translate(W * (side > 0 ? 0.292 : 0.708), Yv(16.40)); g.rotate(Math.PI / 2);
+        g.scale((side > 0 ? -1 : 1) * 400 / g.measureText(reg).width, side > 0 ? 1 : -1);
+        g.fillText(reg, 0, 0); g.restore();
+        return makePlaneTexture(cv);
+    }
+
+    // The two wide windshield panes either side of the center post, and the side window behind
+    // each, drawn in (degrees from the crown, station) on a transparent sheet over the hull.
+    const GIV_GLASS = { z0: 1.80, z1: 3.60, arc: 80 };
+    function givGlassTexture() {
+        const W = 2048, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d'); g.lineJoin = 'round';
+        const X = a => W * (a + GIV_GLASS.arc) / (2 * GIV_GLASS.arc), Y = z => H * (z - GIV_GLASS.z0) / (GIV_GLASS.z1 - GIV_GLASS.z0);
+        const sheet = g.createLinearGradient(0, Y(1.95), 0, Y(3.4));
+        sheet.addColorStop(0, '#2a3743'); sheet.addColorStop(1, '#141b22');
+        const pane = (pts, frame) => [1, -1].forEach(m => {
+            const path = () => { g.beginPath(); pts.forEach(([a, z], i) => g[i ? 'lineTo' : 'moveTo'](X(a * m), Y(z))); g.closePath(); };
+            path(); g.strokeStyle = '#8c969f'; g.lineWidth = frame; g.stroke();
+            path(); g.fillStyle = g.strokeStyle = sheet; g.lineWidth = 6; g.stroke(); g.fill();
+        });
+        const edge = (pts, a0, a1) => { const o = []; for (let i = 0; i <= 16; i++) { const a = a0 + (a1 - a0) * i / 16; o.push([a, curveAt(pts, a)]); } return o; };
+        pane(edge([[0, 1.96], [12, 1.985], [25, 2.09], [36, 2.25], [47, 2.52], [51, 2.66]], 5.2, 51)
+            .concat(edge([[0, 2.67], [12, 2.71], [21, 2.79], [30, 2.92], [36, 3.03]], 36, 4.6)), 17);
+        pane([[56.5, 2.75], [68.5, 3.40], [45.5, 3.41], [41.5, 3.24]], 15);
+        return makePlaneTexture(cv);
+    }
+
+    function buildGIVModel(reg) {
+        const grp = new THREE.Group(), { z: Z, y: Y, l: L } = GIV;
+        const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(L(x), Y(y), Z(z)); grp.add(m); return m; };
+        // hull: long pointed nose, straight cabin, and a belly that sweeps up into the constant-section
+        // tail Doppler radar tube with its rounded end
+        const hull = [[0, 0.02, -0.71], [0.02, 0.045, -0.71], [0.06, 0.080, -0.71], [0.15, 0.135, -0.705], [0.3, 0.22, -0.70], [0.5, 0.33, -0.68], [0.8, 0.45, -0.655], [1.1, 0.53, -0.63],
+            [1.5, 0.618, -0.595], [2.0, 0.765, -0.53], [2.4, 0.90, -0.44], [2.7, 1.005, -0.35], [2.9, 1.06, -0.295], [3.2, 1.13, -0.22], [3.5, 1.172, -0.18], [3.8, 1.187, -0.17], [4.2, 1.19, -0.17],
+            [16.5, 1.19, -0.17], [17.3, 1.186, -0.172], [18.0, 1.155, -0.175], [19.0, 1.055, -0.165], [20.0, 0.905, -0.150], [21.0, 0.755, -0.165], [22.0, 0.655, -0.225], [23.0, 0.605, -0.268], [24.0, 0.57, -0.285],
+            [24.6, 0.56, -0.285], [25.0, 0.505, -0.28], [25.4, 0.415, -0.27], [25.7, 0.32, -0.265], [25.9, 0.225, -0.26], [26.03, 0.13, -0.26], [26.10, 0.055, -0.26], [26.12, 0.02, -0.26]
+        ].map(([z, r, y]) => ({ z: Z(z), r: L(r), y: Y(y) }));
+        const HZ0 = hull[0].z, HLEN = hull[hull.length - 1].z - HZ0;
+        const crownY = z => { const s = stationAt(hull, z); return s.y + s.r; };
+
+        // Livery, as u (0 belly, 0.25 mid side, 0.5 crown) against meters, the same on both sides: navy
+        // starts under the cockpit, covers the forward belly, climbs across the windows and closes over
+        // the crown between the engines; the sky stripe follows underneath it to the tail.
+        const navyTop = [[3.6, 0], [3.78, 0.016], [4.3, 0.046], [4.84, 0.074], [5.5, 0.096], [6.0, 0.114], [6.64, 0.135], [7.4, 0.170], [8.15, 0.206], [8.9, 0.236], [9.73, 0.269], [10.4, 0.297], [11.13, 0.322], [12, 0.350], [13, 0.383], [14, 0.416], [15, 0.452], [16, 0.486], [16.5, 0.502]];
+        const navyLow = [[8.0, 0], [8.06, 0.044], [8.14, 0.088], [8.24, 0.118], [8.5, 0.155], [9.0, 0.194], [9.7, 0.228], [10.5, 0.253], [11.3, 0.273], [12.1, 0.290], [13, 0.306], [14.6, 0.331], [17, 0.360], [20, 0.402], [21, 0.424], [22.5, 0.462], [24.05, 0.497]];
+        const skyTop = [[8.5, 0.140], [9.15, 0.190], [9.7, 0.211], [10.5, 0.236], [11, 0.252], [11.7, 0.268], [13, 0.288], [14.6, 0.311], [17, 0.336], [20, 0.370], [20.9, 0.388], [21.7, 0.407], [22.4, 0.430]];
+        const skyLow = [[8.5, 0.139], [9.15, 0.183], [9.7, 0.202], [10.5, 0.221], [11, 0.233], [11.7, 0.2475], [13, 0.267], [14.6, 0.288], [17, 0.308], [20, 0.334], [20.9, 0.354], [21.8, 0.391], [22.4, 0.429]];
+        const tex = fuselageTexture({
+            len: HLEN, z0: HZ0, antiGlareZ: null,
+            paintLivery: (g, vOf) => {
+                const W = 512, H = 1024, V = m => vOf(Z(m)) * H, kc = m => W * m / (2 * Math.PI * 1.19), kz = m => m / 6.6 / HLEN * H;
+                const at = pts => z => curveAt(pts, z * GIV.u + 13.2);
+                paintBand(g, vOf, Z(3.6), Z(24.05), z => z > Z(16.4) ? 0.502 : at(navyTop)(z), z => z < Z(8.0) ? -0.002 : at(navyLow)(z), NOAA_LIV.navy);
+                paintBand(g, vOf, Z(8.5), Z(22.4), at(skyTop), at(skyLow), NOAA_LIV.sky);
+                const ring = (m, c, lw) => { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(0, V(m)); g.lineTo(W, V(m)); g.stroke(); };
+                ring(1.42, 'rgba(110,120,130,0.40)', 0.7); ring(25.0, 'rgba(110,120,130,0.45)', 0.8); ring(23.3, 'rgba(110,120,130,0.30)', 0.8);
+                const oval = (u, m, rz, rc, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(W * u, V(m), kc(rc), kz(rz), 0, 0, Math.PI * 2); g.fill(); };
+                // six big oval windows a side; the two aft ones are exits set in wide white frames, and the
+                // forward one on starboard is blanked off around a small instrument port
+                for (let i = 0; i < 6; i++) [0.2725, 0.7275].forEach(u => {
+                    const m = 6.38 + 1.235 * i, blank = i === 0 && u < 0.5, exit = i > 3;
+                    if (exit) oval(u, m, 0.415, 0.315, NOAA_LIV.white);
+                    oval(u, m, exit ? 0.365 : 0.36, exit ? 0.265 : 0.26, '#98a2ab');
+                    if (blank) { oval(u, m, 0.335, 0.235, NOAA_LIV.white); g.fillStyle = '#6f7880'; g.fillRect(W * u - kc(0.09), V(m) - kz(0.09), kc(0.18), kz(0.18)); return; }
+                    oval(u, m, 0.33, 0.23, '#1c252d');
+                    g.save(); g.beginPath(); g.ellipse(W * u, V(m), kc(0.23), kz(0.33), 0, 0, Math.PI * 2); g.clip();
+                    const s = u < 0.5 ? 1 : -1, sheen = g.createLinearGradient(W * u + s * kc(0.23), 0, W * u - s * kc(0.15), 0);
+                    sheen.addColorStop(0, 'rgba(165,188,208,0.55)'); sheen.addColorStop(1, 'rgba(165,188,208,0)');
+                    g.fillStyle = sheen; g.fillRect(W * u - kc(0.23), V(m) - kz(0.33), kc(0.46), kz(0.66)); g.restore();
+                });
+                // cabin door outline, port side only
+                g.strokeStyle = 'rgba(70,80,92,0.80)'; g.lineWidth = 1.3;
+                const dx = W * 0.626, dw = W * 0.240, dy = V(3.83), dh = V(4.71) - dy, r = 5;
+                g.beginPath(); g.moveTo(dx + r, dy); g.arcTo(dx + dw, dy, dx + dw, dy + dh, r); g.arcTo(dx + dw, dy + dh, dx, dy + dh, r); g.arcTo(dx, dy + dh, dx, dy, r); g.arcTo(dx, dy, dx + dw, dy, r); g.closePath(); g.stroke();
+                // starboard vents, and the static ports and probes both sides
+                oval(0.170, 3.88, 0.085, 0.085, '#5b646c'); oval(0.171, 4.18, 0.105, 0.085, '#5b646c'); oval(0.202, 19.98, 0.12, 0.12, '#7c858d'); oval(0.187, 18.30, 0.46, 0.13, '#23292f');
+                [u => u, u => 1 - u].forEach(m => { oval(m(0.276), 1.56, 0.05, 0.05, '#3a434c'); oval(m(0.205), 1.51, 0.05, 0.04, '#3a434c'); oval(m(0.243), 3.56, 0.03, 0.03, '#6f7880'); oval(m(0.221), 5.48, 0.03, 0.03, '#6f7880'); oval(m(0.161), 5.47, 0.03, 0.03, '#6f7880'); });
+            },
+            emblem: { z: Z(5.32), side: 'both', r: 25, u: 0.326, aspect: 0.571 }
+        });
+        const mats = planeMats(tex, finTexture(0.70, { trueChord: true, edge: 0.05, outline: GIV_BIRD, sharp: [0, 17, 25, 27, 32, 34] }));
+        const polish = new THREE.MeshPhongMaterial({ color: NOAA_LIV.polish, shininess: 95, side: THREE.DoubleSide });
+        grp.add(bodyLathe(smoothStations(hull, 6), mats.hull, 72));
+        [[0.02, -0.71, 0.45], [26.10, -0.26, 0.5]].forEach(([z, y, k]) => { mesh(new THREE.SphereGeometry(L(0.047), 20, 14), mats.white, 0, y, z).scale.z = k; });
+
+        // cockpit glass, a skin's thickness proud of the hull and riding its own curve
+        const gz = []; for (let i = 0; i <= 28; i++) gz.push(Z(GIV_GLASS.z0 + (GIV_GLASS.z1 - GIV_GLASS.z0) * i / 28));
+        const arc = GIV_GLASS.arc * Math.PI / 180;
+        const glass = bodyLathe(gz.map(z => { const s = stationAt(hull, z); return { z, r: s.r + 0.003, y: s.y }; }),
+            new THREE.MeshPhongMaterial({ map: givGlassTexture(), shininess: 90, transparent: true, depthWrite: false }), 64, Math.PI - arc, arc * 2);
+        glass.renderOrder = 1; grp.add(glass);
+
+        // the deep fairing that carries the wing under the cabin
+        grp.add(givOvalLoft([[8.0, 0.06, -1.20, -1.30], [8.3, 0.42, -1.00, -1.41], [8.7, 0.72, -0.80, -1.47], [9.2, 0.95, -0.62, -1.55], [10, 1.14, -0.50, -1.68], [11, 1.22, -0.42, -1.79], [12, 1.24, -0.40, -1.82],
+            [13, 1.24, -0.40, -1.78], [14, 1.22, -0.42, -1.69], [15, 1.15, -0.50, -1.59], [16, 1.02, -0.62, -1.50], [17, 0.80, -0.80, -1.42], [18, 0.50, -1.00, -1.33], [18.8, 0.10, -1.10, -1.18]], mats.white));
+
+        // swept wings with polished leading edges, and tall raked winglets standing on the aft part of the tip
+        const wing = { rootChord: L(5.94), tipChord: L(1.85), halfSpan: L(11.45), roundTip: 0.012, cull: true, sweepDeg: 30.6, dihedralDeg: 2.55, thick: 0.085, segs: 20, root: { x: 0, y: Y(-1.41), z: Z(8.88) }, grooves: { hinge: 0.76, seps: [0.13, 0.60, 0.93], base: '#e6eaed', line: '#8b959e', edge: 0.03 } };
+        const tail = { rootChord: L(2.65), tipChord: L(1.12), halfSpan: L(4.87), roundTip: 0.03, cull: true, sweepDeg: 31.6, dihedralDeg: 1.2, thick: 0.075, segs: 12, root: { x: 0, y: Y(3.85), z: Z(22.95) }, grooves: { hinge: 0.66, seps: [0.10, 0.95], base: NOAA_LIV.navy, line: '#0b2450', edge: 0.04 } };
+        const wlTex = (() => {
+            const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+            const g = cv.getContext('2d'); g.fillStyle = NOAA_LIV.white; g.fillRect(0, 0, 256, 128);
+            g.fillStyle = NOAA_LIV.sky; g.fillRect(218, 0, 22, 128); g.fillStyle = '#4a545d'; g.fillRect(243, 0, 13, 128);
+            g.fillStyle = NOAA_LIV.polish; g.fillRect(0, 0, 256, loopV(0.07, true) * 256);
+            return new THREE.MeshPhongMaterial({ map: makePlaneTexture(cv), shininess: 45, side: THREE.DoubleSide });
+        })();
+        [1, -1].forEach(side => {
+            grp.add(wingPanel({ ...wing, side })); grp.add(wingPanel({ ...tail, side }));
+            const wl = finPanel({ height: L(1.72), rootChord: L(1.32), tipChord: L(0.33), sweepDeg: 41.5, thick: 0.055, segs: 6, foldV: true, mat: wlTex });
+            wl.position.set(side * L(11.42), Y(-0.92), Z(16.30)); wl.rotation.z = side * -0.25; grp.add(wl);
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(L(0.055), 12, 10), new THREE.MeshBasicMaterial({ color: side > 0 ? 0x2fae5a : 0xd23b2f }));
+            lamp.scale.z = 2.4; lamp.position.set(side * L(11.15), Y(-0.905), Z(15.53)); grp.add(lamp);
+        });
+
+        // engines: polished intake lip around a real duct with the fan inside, painted cowl, bare metal
+        // reverser and exhaust with the actuator housing along each side
+        const nx = 2.12, cowl = [[14.70, 0.803, 0.560], [15.2, 0.845, 0.520], [15.7, 0.850, 0.500], [16.6, 0.835, 0.455], [17.3, 0.785, 0.450], [17.87, 0.720, 0.450]];
+        const st = a => a.map(([z, r, y]) => ({ z: Z(z), r: L(r), y: L(y) }));
+        const steel = new THREE.MeshPhongMaterial({ color: '#7d8388', shininess: 80, side: THREE.DoubleSide }), duct = new THREE.MeshPhongMaterial({ color: '#565d64', shininess: 30, side: THREE.BackSide });
+        const fanTex = (() => {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+            g.fillStyle = '#15191d'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#4a525a'; g.lineWidth = 3.2;
+            for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; g.beginPath(); g.moveTo(128 + 30 * Math.cos(a), 128 + 30 * Math.sin(a)); g.lineTo(128 + 122 * Math.cos(a + 0.22), 128 + 122 * Math.sin(a + 0.22)); g.stroke(); }
+            return new THREE.CanvasTexture(cv);
+        })();
+        [1, -1].forEach(side => {
+            const nac = new THREE.Group(); nac.position.set(side * L(nx), Y(0), 0); nac.scale.x = 0.95; grp.add(nac);
+            const add = (stations, mat, n) => nac.add(bodyLathe(smoothStations(st(stations), n || 5), mat, 48));
+            add(cowl, new THREE.MeshPhongMaterial({ map: givCowlTexture(reg, side, 14.70, 17.87), shininess: 60 }));
+            add([[14.40, 0.672, 0.580], [14.415, 0.705, 0.579], [14.46, 0.738, 0.577], [14.55, 0.772, 0.570], [14.70, 0.803, 0.560]], polish);
+            add([[14.40, 0.672, 0.580], [14.42, 0.645, 0.580], [14.48, 0.625, 0.578], [14.60, 0.612, 0.572]], polish);
+            add([[14.60, 0.612, 0.572], [15.25, 0.640, 0.530]], duct);
+            const fan = new THREE.Mesh(new THREE.CircleGeometry(L(0.635), 40), new THREE.MeshPhongMaterial({ map: fanTex, shininess: 40 }));
+            fan.rotation.y = Math.PI; fan.position.set(0, L(0.531), Z(15.22)); nac.add(fan);
+            add([[14.93, 0.02, 0.531], [15.0, 0.065, 0.531], [15.22, 0.155, 0.531]], polish, 3);
+            add([[17.87, 0.720, 0.450], [18.2, 0.655, 0.440], [18.55, 0.590, 0.430]], polish);
+            add([[18.55, 0.585, 0.430], [19.1, 0.500, 0.425], [19.62, 0.425, 0.420]], steel);
+            const out = new THREE.Mesh(new THREE.CircleGeometry(L(0.42), 32), mats.dark); out.position.set(0, L(0.42), Z(19.56)); nac.add(out);
+            [1, -1].forEach(s => {
+                const rod = bodyLathe(smoothStations([{ z: Z(17.80), r: L(0.06) }, { z: Z(17.95), r: L(0.145) }, { z: Z(19.2), r: L(0.145) }, { z: Z(19.62), r: L(0.10) }, { z: Z(19.68), r: L(0.02) }], 4), polish, 20);
+                rod.scale.x = 0.75; rod.position.set(s * L(0.60), L(0.34), 0); rod.rotation.y = s * -0.018; nac.add(rod);
+            });
+            grp.add(wingPanel({ rootChord: L(3.5), tipChord: L(3.2), halfSpan: L(0.62), side, sweepDeg: 14, thick: 0.055, mat: mats.white, root: { x: side * L(0.90), y: Y(0.42), z: Z(15.15) } }));
+        });
+
+        // fin and its long dorsal fairing, the gull across the lower half and the flag above it
+        const finSpec = { height: L(3.78), rootChord: L(4.42), tipChord: L(2.84), sweepDeg: 39.54, thick: 0.05, segs: 8, mat: mats.fin }, finBase = { y: Y(0.10), z: Z(19.58) };
+        const fin = finPanel(finSpec); fin.position.set(0, finBase.y, finBase.z); grp.add(fin);
+        addFinFlags(grp, { fin: finSpec, base: finBase, y: Y(2.99), z: Z(23.30), w: L(0.50), h: L(0.32) });
+        const top = [[15.3, 1.02], [16.2, 1.08], [17.2, 1.15], [18.45, 1.255], [19.3, 1.325], [20.0, 1.385], [20.35, 1.425], [20.7, 1.590], [20.95, 1.800], [21.2, 2.040], [21.32, 1.95], [21.6, 1.5]];
+        grp.add(dorsalFairing(top.map(([z, y]) => [Z(z), Y(y) - crownY(Z(z))]), crownY));
+        // small air scoop on each side of the fin, on the gull's forward wing
+        mesh(new THREE.BoxGeometry(L(0.34), L(0.07), L(0.46)), mats.gray, 0, 2.37, 22.18);
+
+        // the domed fairing where the tailplane crosses the fin, ending in a spike
+        grp.add(givOvalLoft([[22.62, 0.03, 3.90, 3.80], [22.96, 0.13, 3.99, 3.74], [23.36, 0.21, 4.13, 3.68], [23.76, 0.255, 4.25, 3.64], [24.25, 0.265, 4.27, 3.62], [24.66, 0.25, 4.20, 3.61], [25.17, 0.20, 3.99, 3.61], [25.5, 0.155, 3.88, 3.63], [25.9, 0.09, 3.82, 3.68], [26.19, 0.012, 3.77, 3.74]], mats.navy));
+
+        // antennas: two raked blades on the roof, the big one under the wing's leading edge, two aft of it
+        const blade = (z, y, h, c0, c1, sweep, down) => {
+            const b = finPanel({ height: L(h), rootChord: L(c0), tipChord: L(c1), sweepDeg: sweep, thick: 0.10, roundTip: 0.08, mat: mats.white });
+            b.position.set(0, Y(y), Z(z)); if (down) b.scale.y = -1; grp.add(b);
+        };
+        blade(6.58, 0.99, 0.47, 0.30, 0.15, 34); blade(5.62, 0.99, 0.32, 0.27, 0.14, 40);
+        blade(8.15, -1.33, 0.49, 0.32, 0.15, 32, true); blade(15.50, -1.50, 0.32, 0.26, 0.13, 36, true); blade(16.55, -1.40, 0.32, 0.26, 0.13, 36, true);
+        [[9.0, 1.03], [12.6, -1.82]].forEach(([z, y]) => mesh(new THREE.SphereGeometry(L(0.075), 14, 10), new THREE.MeshBasicMaterial({ color: 0xd23b2f }), 0, y, z));
         return grp;
     }
 

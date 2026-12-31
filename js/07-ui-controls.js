@@ -1050,8 +1050,8 @@
         if (showStormTrack && stormTrackPoints.length > 1) {
             const stormPts = [];
             stormTrackPoints.forEach(p => { const c = get3DCoord(p.lon, p.lat, 0); c.y = STORM_LAYER_Y + Math.max(0, drawnGroundY(c.x, c.z)); stormPts.push(c); });
-            // flat dashed ribbon laid over the sea and the ground, intensity-colored like the 2D layer. Each
-            // fix-to-fix leg (shortened to leave the gap) is two strips, one per end fix, so a leg
+            // flat unbroken ribbon laid over the sea and the ground, intensity-colored like the 2D layer. Each
+            // leg runs the full way from fix to fix as two strips, one per end fix, so a leg
             // that crosses a category boundary carries both colors and changes at its midpoint.
             // Ribbon and symbols are built at unit width and scaled by camera distance each frame
             // (animate3D), so a storm reads the same whether its track runs 3 degrees or 40, and at
@@ -1059,11 +1059,10 @@
             for (let i = 0; i < stormPts.length - 1; i++) {
                 const a = stormPts[i], b = stormPts[i + 1];
                 const dx = b.x - a.x, dz = b.z - a.z;
-                const full = Math.hypot(dx, dz);
-                const legLen = full * 0.72;
+                const legLen = Math.hypot(dx, dz);
                 if (legLen < 0.01) continue;
                 const yaw = Math.atan2(dx, dz);
-                const ux = dx / full, uz = dz / full;   // unit along the leg, matching the strip's +z
+                const ux = dx / legLen, uz = dz / legLen;   // unit along the leg, matching the strip's +z
                 const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
                 const segs = Math.max(6, Math.ceil(legLen / 2 / STORM_ROW_STEP));
                 for (let h = 0; h < 2; h++) {

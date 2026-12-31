@@ -154,7 +154,7 @@ The app loads the product list from the API when it starts, so new products show
 
 ## Storm best-track
 
-When you load a mission from the archive, you'll see the storm's best-track for its whole life on both trackers as a dashed line colored by intensity. It's on by default, and you can hide it with the **Storm Track** checkbox in **Overlays**.
+When you load a mission from the archive, you'll see the storm's best-track for its whole life on both trackers as a line colored by intensity, dashed on the 2D map and solid in 3D. It's on by default, and you can hide it with the **Storm Track** checkbox in **Overlays**.
 
 The spinning cyclone marker shows roughly where the storm was at the current playback moment, estimated between the best-track points so it moves smoothly as you play, and hovering over a track point on the 2D map shows you its category, wind, pressure, and time.
 

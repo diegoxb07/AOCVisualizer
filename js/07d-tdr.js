@@ -1433,7 +1433,9 @@
         const lenKm = Math.abs(sl.x[sl.x.length - 1] - sl.x[0]);
         const topKm = sl.y[sl.y.length - 1];
         const storm = (sl.storm_name || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
-        if (info) info.textContent = Math.round(lenKm) + ' km cross-section' + (storm ? ' for ' + storm : '') + ' at ' + sl.analysis_time +
+        // the heading names the storm and its year, so a screenshot of the window identifies itself
+        modal.querySelector('h2').textContent = 'TDR Cross-Section' + (storm ? ' for ' + storm + ' (' + String(tdrMissionId).slice(0, 4) + ')' : '');
+        if (info) info.textContent = Math.round(lenKm) + ' km cross-section at ' + sl.analysis_time +
             'Z, from the surface to ' + topKm.toFixed(0) + ' km (' + tdrFt(topKm) + '), in ' + sl.units +
             (painted ? '' : '. There is no radar data along this line');
         drawTdrSliceScales(sl, lenKm);
